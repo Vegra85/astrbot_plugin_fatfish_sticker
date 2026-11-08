@@ -1,0 +1,123 @@
+{
+  "basic": {
+    "description": "总开关",
+    "type": "object",
+    "items": {
+      "enabled": {
+        "description": "开启 鱼力max · 表情包懂你",
+        "type": "bool",
+        "default": true,
+        "hint": "关掉以后不收、不认、不给模型看候选、不发图。回复里万一还写着「[表情包:编号]」，照样去掉（不会把标记原样发出去）。"
+      },
+      "groups": {
+        "description": "只在这些群里开",
+        "type": "list",
+        "default": [],
+        "hint": "填群号。留空 = 所有群。不在名单里的群：不收那里的表情包，那里回话也不给候选。私聊一律不管。"
+      }
+    }
+  },
+  "collect": {
+    "description": "收（记下群里真人发的表情包）",
+    "type": "object",
+    "items": {
+      "min_people": {
+        "description": "几个不同的真人用过才认",
+        "type": "int",
+        "default": 2,
+        "hint": "同一张被这么多个不同的人发过（同一个人发十遍也只算一个），才存图、认它。调大 = 只收大家都在用的，库长得慢、更准。"
+      },
+      "skip_ai": {
+        "description": "别人家的 AI 发的不算",
+        "type": "bool",
+        "default": true,
+        "hint": "装了「鱼力max · 认 AI」时问它这个号是不是机器人：是的话它发的表情包、接的话都不记。没装就认不出来，当成真人。"
+      },
+      "rule_screenshot": {
+        "description": "像截图 / 聊天记录的不收",
+        "type": "bool",
+        "default": true,
+        "hint": "不调模型先挡一道：尺寸跟手机 / 电脑屏幕一样、又长又大还好几行字、大块纯色底上很多行字的。认图时看图模型说是截图的也不收。"
+      },
+      "rule_text": {
+        "description": "字太多的不收",
+        "type": "bool",
+        "default": true,
+        "hint": "不调模型先挡一道：图上「像一整行字」的横条超过 4 条。认图以后图里的字超过 24 个也不收。"
+      },
+      "rule_photo": {
+        "description": "像照片（真人照片、生活照）的不收",
+        "type": "bool",
+        "default": true,
+        "hint": "不调模型先挡一道：到处是渐变和噪点、没有大块纯色、边长 200 以上的静图。是不是真人要靠认图时看图模型说（真人照片、擦边、带隐私的它会写「不收」）。"
+      }
+    }
+  },
+  "learn": {
+    "description": "认（够格的表情包认一次：名字、意思、一般什么时候发）",
+    "type": "object",
+    "items": {
+      "daily": {
+        "description": "每天最多认几张（调看图模型的）",
+        "type": "int",
+        "default": 10,
+        "hint": "认一张调一次看图模型（几百到一千多 token）。超了的排着，第二天接着认（按北京时间分天）。从「看图懂梗」词典里直接拿的不算。填 0 = 只用看图懂梗认过的。"
+      },
+      "vision_provider_id": {
+        "description": "看图用哪个模型",
+        "type": "string",
+        "default": "",
+        "_special": "select_provider",
+        "hint": "留空 = 对话模型能看图就用它；不能就用 AstrBot 的「图片转述模型」（配置 → AI → 模型）；都没有就认不了（日志会说）。要选能看图的（模型设置里「模型能力」勾了「图像」）。"
+      },
+      "use_seememe": {
+        "description": "装了「看图懂梗」时，先用它词典里认过的",
+        "type": "bool",
+        "default": true,
+        "hint": "「鱼力max · 看图懂梗」的表情包词典里认过这张（把握够）→ 直接拿它的名字、意思、梗，不再调模型、不扣名额。"
+      },
+      "bot_names": {
+        "description": "机器人的名字和外号",
+        "type": "list",
+        "default": [],
+        "hint": "认图时告诉看图模型机器人叫什么（图里写着它的名字才算在说它）；挑候选时聊天里出现这些名字不算数。留空 = 用它的 QQ 昵称。"
+      },
+      "bot_look": {
+        "description": "机器人长什么样（可选）",
+        "type": "string",
+        "default": "",
+        "hint": "比如「粉头发、戴猫耳发箍的女孩」。认图时用来判断「画的是不是机器人自己」：要对上两样明显的特征才算。留空 = 只认图里写着它名字的。"
+      }
+    }
+  },
+  "serve": {
+    "description": "给和发（回话时给模型看候选、把标记换成图）",
+    "type": "object",
+    "items": {
+      "cands": {
+        "description": "每轮给模型看几张候选",
+        "type": "int",
+        "default": 4,
+        "hint": "按最近几句聊天打分取前几张（跟聊天对不上的不凑数，可能更少）。3~5 张比较合适：多了费 token、模型也挑花眼。"
+      },
+      "cooldown_min": {
+        "description": "同一张多少分钟内不再给",
+        "type": "int",
+        "default": 30,
+        "hint": "机器人在这个群发过某一张以后，这么多分钟内不再把它列进候选（别老发同一张）。"
+      },
+      "rate_max": {
+        "description": "每个群一段时间里最多发几张",
+        "type": "int",
+        "default": 2,
+        "hint": "跟下一项一起用：默认 10 分钟里最多 2 张。到了上限这一轮不给候选（模型写了标记也不发）。填 0 = 不限。"
+      },
+      "rate_window_min": {
+        "description": "上一项的「一段时间」是几分钟",
+        "type": "int",
+        "default": 10,
+        "hint": "给模型看的「这个群最近 N 分钟你发过几张」也按这个算。"
+      }
+    }
+  }
+}

@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>鱼力max · 表情包懂你</title>
+<style>
+  :root { color-scheme: light; --bg:#ffffff; --fg:#1f2328; --muted:#656d76; --line:#e5e7eb; --card:#f6f8fa;
+          --accent:#2563eb; --good:#15803d; --bad:#c2410c; --warn:#a16207; --warnbg:#fff7ed; --chip:#eef2ff; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { color-scheme: dark; --bg:#16181d; --fg:#e6e6e6; --muted:#9aa4b2; --line:#2c313a; --card:#1e2128;
+          --accent:#60a5fa; --good:#4ade80; --bad:#fb923c; --warn:#facc15; --warnbg:#2a1f16; --chip:#1f2a44; }
+  }
+  html[data-theme="dark"] { color-scheme: dark; --bg:#16181d; --fg:#e6e6e6; --muted:#9aa4b2; --line:#2c313a; --card:#1e2128;
+          --accent:#60a5fa; --good:#4ade80; --bad:#fb923c; --warn:#facc15; --warnbg:#2a1f16; --chip:#1f2a44; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--fg); font:14px/1.6 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  h2 { font-size:15px; margin:22px 0 8px; }
+  .sub { color:var(--muted); margin:0 0 12px; }
+  .muted { color:var(--muted); }
+  #err { color:var(--bad); margin:0 0 8px; }
+  #msg { color:var(--good); margin:0 0 8px; min-height:1em; }
+  .ybox { display:none; background:var(--warnbg); border:1px solid var(--bad); color:var(--bad); border-radius:10px; padding:8px 12px; margin:0 0 12px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; min-width:0; }
+  .card b { display:block; font-size:22px; font-weight:600; }
+  .card span { color:var(--muted); font-size:12px; }
+  .info { margin:10px 0 0; color:var(--muted); font-size:13px; }
+  .info b { color:var(--fg); font-weight:500; }
+  .tabs { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 12px; }
+  .tabs button, .btn { font:inherit; font-size:13px; padding:3px 12px; border-radius:16px; border:1px solid var(--line); background:var(--bg); color:var(--fg); cursor:pointer; }
+  .tabs button:hover, .btn:hover { border-color:var(--accent); color:var(--accent); }
+  .tabs button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px; }
+  .st { display:flex; gap:10px; border:1px solid var(--line); border-radius:10px; padding:10px; min-width:0; }
+  .st .pic { flex:0 0 88px; height:88px; border-radius:8px; background:var(--card); border:1px solid var(--line); display:flex; align-items:center; justify-content:center; overflow:hidden; color:var(--muted); font-size:12px; text-align:center; }
+  .st .pic img { max-width:100%; max-height:100%; display:block; }
+  .st .body { min-width:0; flex:1; }
+  .st .name { font-weight:600; word-break:break-word; }
+  .st .no { color:var(--muted); font-weight:400; margin-right:4px; }
+  .st .line { font-size:12px; color:var(--muted); word-break:break-word; }
+  .st .line b { color:var(--fg); font-weight:500; }
+  .st .ops { margin-top:6px; display:flex; flex-wrap:wrap; gap:6px; }
+  .st .ops .btn { font-size:12px; padding:1px 10px; }
+  .tag { display:inline-block; padding:0 6px; border-radius:6px; font-size:12px; border:1px solid var(--line); white-space:nowrap; color:var(--muted); background:var(--chip); }
+  .tag.ok { color:var(--good); border-color:var(--good); }
+  .tag.ban, .tag.reject { color:var(--bad); border-color:var(--bad); }
+  .tag.wait, .tag.weak { color:var(--warn); border-color:var(--warn); }
+  .pager { display:flex; gap:8px; align-items:center; margin-top:10px; }
+  .empty { color:var(--muted); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .list { display:flex; flex-direction:column; gap:6px; }
+  .item { border:1px solid var(--line); border-radius:10px; padding:6px 12px; font-size:13px; display:flex; flex-wrap:wrap; gap:2px 12px; align-items:baseline; }
+  .item .t { color:var(--muted); font-size:12px; }
+  .peers { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+</style>
+</head>
+<body>
+<h1>鱼力max · 表情包懂你</h1>
+<p class="sub">从群里真人怎么用表情包学它的意思；机器人回话时按聊天挑几张给模型看，它写「[表情包:编号]」就换成图发出去。</p>
+<div id="err"></div>
+<div class="ybox" id="off">总开关关着：不收、不认、不给候选、不发图。</div>
+
+<div class="cards">
+  <div class="card"><b id="c-ok">-</b><span>库里能发的</span></div>
+  <div class="card"><b id="c-wait">-</b><span>够格了、等着认</span></div>
+  <div class="card"><b id="c-learned">-</b><span>今天认了（还能认）</span></div>
+  <div class="card"><b id="c-sent">-</b><span>今天机器人发了</span></div>
+  <div class="card"><b id="c-seen">-</b><span>今天真人发表情包</span></div>
+  <div class="card"><b id="c-reject">-</b><span>不收 / 禁用</span></div>
+</div>
+<p class="info" id="cfg"></p>
+<div class="peers" id="peers"></div>
+
+<h2>库里的表情包</h2>
+<div class="tabs" id="tabs">
+  <button data-s="">全部</button>
+  <button data-s="ok">能发</button>
+  <button data-s="wait">等着认</button>
+  <button data-s="weak">把握不够</button>
+  <button data-s="ban">禁用了</button>
+  <button data-s="reject">不收</button>
+  <button data-s="track">在跟踪</button>
+</div>
+<div id="msg"></div>
+<div class="grid" id="grid"></div>
+<div class="pager"><button class="btn" id="prev">上一页</button><span class="muted" id="pinfo"></span><button class="btn" id="next">下一页</button></div>
+
+<h2>导出</h2>
+<p class="info">把「能发」的那些导出成「表情包管理器」（meme_manager）能导入的包：一张一个分类，分类描述是意思和一般什么时候发。</p>
+<button class="btn" id="export">导出成 meme_manager 包</button>
+
+<h2>最近</h2>
+<div class="list" id="log"></div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+  const ago = (t) => {
+    if (!t) return "";
+    const s = Math.max(0, Math.floor(Date.now() / 1000 - t));
+    if (s < 60) return s + " 秒前";
+    if (s < 3600) return Math.floor(s / 60) + " 分钟前";
+    if (s < 86400) return Math.floor(s / 3600) + " 小时前";
+    return Math.floor(s / 86400) + " 天前";
+  };
+  const KIND = { learn: "认好", reject: "不收", send: "发了", ban: "禁用", unban: "解禁", redo: "重新认" };
+  let api = null, state = "", page = 0, busy = false;
+  try { state = sessionStorage.getItem("fatfish-sticker-tab") || ""; } catch (e) {}
+
+  function card(r) {
+    const pic = r.thumb ? '<img alt="" src="' + esc(r.thumb) + '">' : (r.state === "reject" ? "不收的图<br>不留" : "还没存图");
+    const lines = [];
+    if (r.text) lines.push("字：<b>「" + esc(r.text) + "」</b>");
+    if (r.meaning) lines.push("意思：<b>" + esc(r.meaning) + "</b>");
+    if (r.usage) lines.push("一般用来：" + esc(r.usage));
+    if (r.meme) lines.push("梗：" + esc(r.meme));
+    if (r.you) lines.push("画的是机器人：" + esc(r.you));
+    if (r.reject) lines.push("不收（" + esc(r.reject_by) + "）：<b>" + esc(r.reject) + "</b>");
+    lines.push(esc(r.people) + " 个人用过 " + esc(r.uses) + " 次（" + esc(r.groups) + " 个群）· 机器人发过 " + esc(r.sent) + " 次" +
+      (r.conf ? " · 把握 " + esc(r.conf) : "") + (r.src === "seememe" ? " · 来自看图懂梗" : "") + (r.fails ? " · 认失败 " + esc(r.fails) + " 次" : ""));
+    const ops = [];
+    if (r.state !== "reject" && r.state !== "track") ops.push(r.state === "ban" ?
+      '<button class="btn" data-op="unban" data-id="' + esc(r.id) + '">解禁</button>' :
+      '<button class="btn" data-op="ban" data-id="' + esc(r.id) + '">禁用</button>');
+    if (r.state !== "track") ops.push('<button class="btn" data-op="redo" data-id="' + esc(r.id) + '">重新认</button>');
+    return '<div class="st"><div class="pic">' + pic + '</div><div class="body">' +
+      '<div class="name"><span class="no">' + (r.no ? "#" + esc(r.no) : "") + "</span>" + esc(r.name || "（还没名字）") +
+      ' <span class="tag ' + esc(r.state) + '">' + esc(r.state_name) + "</span></div>" +
+      lines.map((x) => '<div class="line">' + x + "</div>").join("") +
+      (ops.length ? '<div class="ops">' + ops.join("") + "</div>" : "") + "</div></div>";
+  }
+
+  function render(d) {
+    d = d || {};
+    const c = d.counts || {}, t = c.today || {}, cf = d.config || {};
+    $("off").style.display = d.enabled === false ? "block" : "none";
+    $("c-ok").textContent = c.ok || 0;
+    $("c-wait").textContent = c.wait || 0;
+    $("c-learned").textContent = (t.learned || 0) + "（" + (c.quota_left == null ? "-" : c.quota_left) + "）";
+    $("c-sent").textContent = t.sent || 0;
+    $("c-seen").textContent = t.seen || 0;
+    $("c-reject").textContent = (c.reject || 0) + " / " + (c.ban || 0);
+    const r = cf.rules || {};
+    $("cfg").innerHTML = "v" + esc(d.version) + " · " + (d.groups && d.groups.length ? "只在 <b>" + esc(d.groups.join("、")) + "</b> 里开" : "<b>所有群</b>") +
+      " · <b>" + esc(cf.min_people) + "</b> 个人用过才认 · 每天最多认 <b>" + esc(cf.daily) + "</b> 张 · 看图模型：<b>" + esc(d.vision || "没有（认不了，只能用看图懂梗认过的）") + "</b>" +
+      " · 每轮候选 <b>" + esc(cf.cands) + "</b> 张 · 同一张 <b>" + esc(cf.cooldown_min) + "</b> 分钟内不再给 · 每个群 <b>" + esc(cf.rate_window_min) + "</b> 分钟最多发 <b>" +
+      esc(cf.rate_max || "不限") + "</b> 张 · 不收：截图" + (r.screenshot === false ? "（关）" : "") + "、字太多" + (r.text === false ? "（关）" : "") + "、照片" + (r.photo === false ? "（关）" : "") +
+      " · 别人家的 AI 发的" + (cf.skip_ai === false ? "也算" : "不算");
+    $("peers").innerHTML = (d.peers || []).map((p) => '<span class="tag' + (p.on ? " ok" : "") + '">' + (p.on ? "装了 " : "没装 ") + esc(p.label) + "</span>").join("");
+    document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.s === state));
+    const rows = d.list || [];
+    $("grid").innerHTML = rows.map(card).join("") || '<div class="empty">' +
+      (state === "" ? "还没有。群里有表情包被两个以上的人发过，就会出现在这里。" : "这一类现在没有。") + "</div>";
+    const pages = Math.max(1, Math.ceil((d.total || 0) / (d.page_size || 40)));
+    $("pinfo").textContent = "第 " + ((d.page || 0) + 1) + " / " + pages + " 页（" + (d.total || 0) + " 张）";
+    $("prev").disabled = (d.page || 0) <= 0;
+    $("next").disabled = (d.page || 0) + 1 >= pages;
+    $("log").innerHTML = (d.log || []).map((x) => '<div class="item"><span class="t">' + esc(ago(x.t)) + '</span><span class="tag">' +
+      esc(KIND[x.kind] || x.kind) + "</span><span>" + esc(x.text) + "</span></div>").join("") || '<div class="empty">还没有动静。</div>';
+    if (d.msg) $("msg").textContent = d.msg;
+  }
+
+  async function load() {
+    if (!api || busy) return;
+    try { render(await api.apiGet("state", { state: state, page: page })); $("err").textContent = ""; }
+    catch (e) { $("err").textContent = "读不到插件状态：" + (e && e.message ? e.message : e); }
+  }
+
+  async function act(op, id) {
+    busy = true;
+    $("msg").textContent = op === "redo" ? "认着呢（要调看图模型，几秒到几十秒）…" : "";
+    try { render(await api.apiPost("action", { op: op, id: id, state: state, page: page })); $("err").textContent = ""; }
+    catch (e) { $("err").textContent = "没成：" + (e && e.message ? e.message : e); }
+    busy = false;
+  }
+
+  function start() {
+    $("tabs").addEventListener("click", (ev) => {
+      const b = ev.target.closest("button[data-s]");
+      if (!b) return;
+      state = b.dataset.s; page = 0; $("msg").textContent = "";
+      try { sessionStorage.setItem("fatfish-sticker-tab", state); } catch (e) {}
+      load();
+    });
+    $("grid").addEventListener("click", (ev) => {
+      const b = ev.target.closest("button[data-op]");
+      if (b) act(b.dataset.op, b.dataset.id);
+    });
+    $("prev").addEventListener("click", () => { if (page > 0) { page -= 1; load(); } });
+    $("next").addEventListener("click", () => { page += 1; load(); });
+    $("export").addEventListener("click", async () => {
+      $("msg").textContent = "";
+      try { await api.download("export", {}, "fatfish_sticker_meme_pack.zip"); $("msg").textContent = "导出好了（浏览器下载里看）。"; }
+      catch (e) { $("err").textContent = "导出没成：" + (e && e.message ? e.message : e); }
+    });
+  }
+
+  async function boot() {
+    start();
+    for (let i = 0; i < 50 && !window.AstrBotPluginView; i++) await new Promise((r) => setTimeout(r, 100));
+    api = window.AstrBotPluginView;
+    if (!api) { $("err").textContent = "这个页面要在 AstrBot 的插件页面里打开。"; return; }
+    await api.ready();
+    await load();
+    setInterval(load, 15000);
+  }
+  window.addEventListener("load", boot);
+})();
+</script>
+</body>
+</html>

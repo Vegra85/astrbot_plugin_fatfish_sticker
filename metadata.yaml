@@ -1,0 +1,24 @@
+name: astrbot_plugin_fatfish_sticker
+display_name: 鱼力max · 表情包懂你
+desc: 机器人不知道这个群拿哪张表情包表达什么、什么时候发。这个插件从群里真人怎么用表情包学意思（几个人都用过才认，截图、照片、字太多的不收），回话时按聊天挑几张给模型看，它写个标记就换成图发出去；冷却、限频都有。细节和配置见 README。
+short_desc: 从群友怎么用学表情包，回话时挑对的那张
+version: v0.1.0
+author: Vegra85
+repo: https://github.com/Vegra85/astrbot_plugin_fatfish_sticker
+license: MIT
+astrbot_version: ">=4.29,<5"
+support_platforms:
+  - aiocqhttp
+social_link: https://github.com/Vegra85
+category: 娱乐
+tags:
+  - 鱼力max
+  - 大肥鱼
+  - DeepSeek
+  - 表情包
+  - 斗图
+  - 发表情包
+  - 表情包管理
+  - 群聊
+  - 拟人
+  - 识图
