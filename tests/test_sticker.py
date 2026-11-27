@@ -435,6 +435,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check(all(any(f.startswith(f"memes/{k}/") for f in files) for k in cats), "每个分类的图在 memes/<分类>/ 里")
     tr = json.loads(z.read("meme_pack_export.json"))
     check(tr["format"] == "astrbot-meme-pack" and tr["format_version"] == 2 and json.loads(z.read("memes_data.json")), "带新版导出说明（astrbot-meme-pack v2）和旧版的 memes_data.json")
+    z.close()  # Windows 上不关的话，删临时目录时 out.zip 还被占着（WinError 32）
     check(X.build([], imgs, tmp / "none.zip")["n"] == 0 and not (tmp / "none.zip").exists(), "一张能发的都没有：不写文件")
 
 # ═════════════════════════════════════════════════════════════════════════
