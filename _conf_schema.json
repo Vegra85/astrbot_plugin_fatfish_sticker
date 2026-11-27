@@ -2,6 +2,8 @@
   "basic": {
     "description": "总开关",
     "type": "object",
+    "obvious_hint": true,
+    "hint": "第一次用：在下面「认」里选一个能看图的便宜模型，其余不用动。群里被 2 个不同的人发过的表情包会自己认，认好的回话时挑着发；发 /表情包 统计 看进度。",
     "items": {
       "enabled": {
         "description": "开启 鱼力max · 表情包懂你",
@@ -13,25 +15,53 @@
         "description": "只在这些群里开",
         "type": "list",
         "default": [],
-        "hint": "填群号。留空 = 所有群。不在名单里的群：不收那里的表情包，那里回话也不给候选。私聊一律不管。"
+        "hint": "填了 = 只在这些群里收、认、发（填群号）；留空 = 所有群。收和发要分开设，看高级项里的「只在这些群里收 / 发」。私聊发不发看「给和发」里的「私聊里也发」。"
       }
     }
+  },
+  "show_advanced": {
+    "description": "显示全部分组",
+    "type": "bool",
+    "default": false,
+    "hint": "关着只是收起来：各组改过的照样生效。"
   },
   "collect": {
     "description": "收（记下群里真人发的表情包）",
     "type": "object",
+    "condition": {
+      "show_advanced": true
+    },
+    "collapsed": true,
     "items": {
+      "groups": {
+        "description": "只在这些群里收（空 = 跟总开关的名单一样）",
+        "type": "list",
+        "default": [],
+        "hint": "填了 = 只在这些群里记表情包、学意思（填群号）；留空 = 跟「总开关 → 只在这些群里开」一样。两边都填了取交集：总开关的名单是外边界。"
+      },
       "min_people": {
         "description": "几个不同的真人用过才认",
         "type": "int",
         "default": 2,
-        "hint": "同一张被这么多个不同的人发过（同一个人发十遍也只算一个），才存图、认它。调大 = 只收大家都在用的，库长得慢、更准。"
+        "hint": "调大 = 只收大家都在用的，库长得慢、更准。同一张被这么多个不同的人发过（同一个人发十遍也只算一个），才存图、认它。"
+      },
+      "min_people_mface": {
+        "description": "商城表情几个不同的真人用过就认（0 = 跟上一项一样）",
+        "type": "int",
+        "default": 0,
+        "hint": "QQ 官方的商城表情自带名字，可以单独放宽：填 1 = 一个人发过就认。别轻易填 1：群友随手发一次的商城表情会把每天认图的名额吃掉。"
       },
       "skip_ai": {
         "description": "别人家的 AI 发的不算",
         "type": "bool",
         "default": true,
         "hint": "装了「鱼力max · 认 AI」时问它这个号是不是机器人：是的话它发的表情包、接的话都不记。没装就认不出来，当成真人。"
+      },
+      "skip_users": {
+        "description": "这些人发的不记（填 QQ 号）",
+        "type": "list",
+        "default": [],
+        "hint": "填了 = 这些人发的表情包和说的话都不记，库里他们以前的用法也清掉（认好的图照旧能发）。号码只留在配置里，日志、面板里不出现。群友自己发「/表情包 别记我」也行。"
       },
       "rule_screenshot": {
         "description": "像截图 / 聊天记录的不收",
@@ -57,36 +87,121 @@
     "description": "认（够格的表情包认一次：名字、意思、一般什么时候发）",
     "type": "object",
     "items": {
+      "vision_provider_id": {
+        "description": "看图用哪个模型（选个便宜的、能看图的）",
+        "type": "string",
+        "default": "",
+        "_special": "select_provider",
+        "obvious_hint": true,
+        "hint": "最该选的一项：认一张图调它一次。留空 = 先用 AstrBot 的「图片转述模型」，没有再用对话模型（往往最贵，每天最多认 5 张）。要选「模型能力」勾了「图像」的。"
+      },
       "daily": {
         "description": "每天最多认几张（调看图模型的）",
         "type": "int",
         "default": 10,
-        "hint": "认一张调一次看图模型（几百到一千多 token）。超了的排着，第二天接着认（按北京时间分天）。从「看图懂梗」词典里直接拿的不算。填 0 = 只用看图懂梗认过的。"
+        "hint": "调大 = 认得快、花得多：认一张调一次看图模型（几百到一千多 token），超了的排着、第二天接着认。按 AstrBot 设置的时区分天，失败的不算。填 0 = 只用看图懂梗认过的（面板上的「重新认」也不调）。"
       },
-      "vision_provider_id": {
-        "description": "看图用哪个模型",
-        "type": "string",
-        "default": "",
-        "_special": "select_provider",
-        "hint": "留空 = 对话模型能看图就用它；不能就用 AstrBot 的「图片转述模型」（配置 → AI → 模型）；都没有就认不了（日志会说）。要选能看图的（模型设置里「模型能力」勾了「图像」）。"
+      "show_advanced": {
+        "description": "显示这一组的高级项",
+        "type": "bool",
+        "default": false,
+        "hint": "关着只是收起来：改过的照样生效。"
       },
       "use_seememe": {
         "description": "装了「看图懂梗」时，先用它词典里认过的",
         "type": "bool",
         "default": true,
+        "condition": {
+          "show_advanced": true
+        },
         "hint": "「鱼力max · 看图懂梗」的表情包词典里认过这张（把握够）→ 直接拿它的名字、意思、梗，不再调模型、不扣名额。"
       },
       "bot_names": {
         "description": "机器人的名字和外号",
         "type": "list",
         "default": [],
+        "condition": {
+          "show_advanced": true
+        },
         "hint": "认图时告诉看图模型机器人叫什么（图里写着它的名字才算在说它）；挑候选时聊天里出现这些名字不算数。留空 = 用它的 QQ 昵称。"
       },
       "bot_look": {
         "description": "机器人长什么样（可选）",
         "type": "string",
         "default": "",
+        "condition": {
+          "show_advanced": true
+        },
         "hint": "比如「粉头发、戴猫耳发箍的女孩」。认图时用来判断「画的是不是机器人自己」：要对上两样明显的特征才算。留空 = 只认图里写着它名字的。"
+      },
+      "send_usage": {
+        "description": "认图时带上群友原话",
+        "type": "bool",
+        "default": true,
+        "condition": {
+          "show_advanced": true
+        },
+        "hint": "关掉 = 认图只发图，不带群友发它时前后说的话（在意隐私时关；意思可能认得没那么准）。开着时原话会过一遍清洗、长数字打掉。"
+      },
+      "extra_rules": {
+        "description": "另外还不收什么（可选）",
+        "type": "text",
+        "default": "",
+        "condition": {
+          "show_advanced": true
+        },
+        "hint": "填了 = 认图时告诉看图模型这些也不收（最多 200 字），判了不收的连原图一起删。截图、广告引流、血腥、赌博、辱骂这些本来就不收。"
+      },
+      "review": {
+        "description": "认好的图先审再发",
+        "type": "string",
+        "default": "off",
+        "options": [
+          "off",
+          "unsure",
+          "all"
+        ],
+        "labels": [
+          "不审",
+          "拿不准的先审",
+          "全部先审"
+        ],
+        "subtitles": [
+          "认好就能发（以前的做法）",
+          "把握低于 70、画的可能是机器人、写了真人或人物的，先进待审",
+          "每张都等管理员点「通过」才发"
+        ],
+        "condition": {
+          "show_advanced": true
+        },
+        "hint": "待审的在面板「待审」里点通过，或者 AstrBot 管理员发 /表情包 通过 编号。待审满 50 张先不认新的（省钱）。导入的、AstrBot 管理员「/表情包 收」的不审。"
+      },
+      "price_miss": {
+        "description": "看图模型价格：没命中缓存的输入（美元 / 百万 token）",
+        "type": "float",
+        "default": 0.0,
+        "condition": {
+          "show_advanced": true
+        },
+        "hint": "只用来在面板上把认图用的 token 折算成钱，不影响认不认。按看图模型自己的价格填；三项都填 0 = 只显示 token 数。"
+      },
+      "price_hit": {
+        "description": "看图模型价格：命中缓存的输入（美元 / 百万 token）",
+        "type": "float",
+        "default": 0.0,
+        "condition": {
+          "show_advanced": true
+        },
+        "hint": "同上一项，只管面板上的折算。模型不分缓存就填得跟上一项一样。"
+      },
+      "price_out": {
+        "description": "看图模型价格：输出（美元 / 百万 token）",
+        "type": "float",
+        "default": 0.0,
+        "condition": {
+          "show_advanced": true
+        },
+        "hint": "同上，只管面板上的折算；三项都填 0 = 面板只显示 token 数，不折算成钱。"
       }
     }
   },
@@ -94,29 +209,134 @@
     "description": "给和发（回话时给模型看候选、把标记换成图）",
     "type": "object",
     "items": {
+      "rate_max": {
+        "description": "每个群一段时间里最多发几张",
+        "type": "int",
+        "default": 2,
+        "hint": "调小 = 发得少：默认 10 分钟里最多 2 张，到了上限这一轮不给候选（模型写了标记也不发）。填 0 = 不限。「一段时间」在高级项里改。"
+      },
+      "show_advanced": {
+        "description": "显示这一组的高级项",
+        "type": "bool",
+        "default": false,
+        "hint": "关着只是收起来：改过的照样生效。"
+      },
       "cands": {
         "description": "每轮给模型看几张候选",
         "type": "int",
         "default": 4,
+        "condition": {
+          "show_advanced": true
+        },
         "hint": "按最近几句聊天打分取前几张（跟聊天对不上的不凑数，可能更少）。3~5 张比较合适：多了费 token、模型也挑花眼。"
       },
       "cooldown_min": {
         "description": "同一张多少分钟内不再给",
         "type": "int",
         "default": 30,
-        "hint": "机器人在这个群发过某一张以后，这么多分钟内不再把它列进候选（别老发同一张）。"
-      },
-      "rate_max": {
-        "description": "每个群一段时间里最多发几张",
-        "type": "int",
-        "default": 2,
-        "hint": "跟下一项一起用：默认 10 分钟里最多 2 张。到了上限这一轮不给候选（模型写了标记也不发）。填 0 = 不限。"
+        "condition": {
+          "show_advanced": true
+        },
+        "hint": "调大 = 同一张隔得更久才再发：机器人在这个群发过某一张以后，这么多分钟内不再把它列进候选。"
       },
       "rate_window_min": {
-        "description": "上一项的「一段时间」是几分钟",
+        "description": "「每个群最多发几张」的「一段时间」是几分钟",
         "type": "int",
         "default": 10,
-        "hint": "给模型看的「这个群最近 N 分钟你发过几张」也按这个算。"
+        "condition": {
+          "show_advanced": true
+        },
+        "hint": "跟「每个群一段时间里最多发几张」一起用；给模型看的「这个群最近 N 分钟你发过几张」也按这个算。"
+      },
+      "streaming": {
+        "description": "开着流式输出时也发：说完再单独补一张",
+        "type": "bool",
+        "default": true,
+        "condition": {
+          "show_advanced": true
+        },
+        "hint": "QQ 下开了「流式输出」时字是边生成边发的：开着 = 照样给候选，字里的标记边发边去掉，说完单独补一张图。关掉 = 流式的那一轮不给候选。"
+      },
+      "qq_sticker": {
+        "description": "QQ 上发成表情包样式（小图）",
+        "type": "bool",
+        "default": true,
+        "condition": {
+          "show_advanced": true
+        },
+        "hint": "开着 = 发的是跟群友甩的一样的小表情；回复里有字时先发字、再单独补一张。关掉 = 跟以前一样发普通大图、夹在字里（协议端显示不了小表情时关）。"
+      },
+      "yield_images": {
+        "description": "别的插件这一条也发图时",
+        "type": "string",
+        "default": "yield",
+        "options": [
+          "yield",
+          "both"
+        ],
+        "labels": [
+          "我让",
+          "都发"
+        ],
+        "subtitles": [
+          "表情包管理器这一轮也要发图、或者回复里已经有别的图：我们这张不发",
+          "照发（一条回复可能跟着两张）"
+        ],
+        "condition": {
+          "show_advanced": true
+        },
+        "hint": "改成「都发」= 一条回复可能带两张表情包。认的是表情包管理器在这一轮记下的选图，它改了写法就当它这一轮不发图。"
+      },
+      "scope": {
+        "description": "表情包在哪些群能发",
+        "type": "string",
+        "default": "group_plus_common",
+        "options": [
+          "group_plus_common",
+          "all",
+          "group_only"
+        ],
+        "labels": [
+          "本群用过的 + 通用的",
+          "所有群共用",
+          "只发本群用过的"
+        ],
+        "subtitles": [
+          "本群有人发过的，加上至少 2 个群都在用的、导入的：A 群专属的梗图不会跑到 B 群",
+          "库里能发的每个群都能发（以前的做法）",
+          "只发这个群里有人发过的"
+        ],
+        "condition": {
+          "show_advanced": true
+        },
+        "hint": "机器人在好几个群时才有区别：只在一个群的照旧。面板上单张点了「只在原群发」的，选哪种都只在发过它的群里发。"
+      },
+      "private": {
+        "description": "私聊里也发",
+        "type": "bool",
+        "default": true,
+        "condition": {
+          "show_advanced": true
+        },
+        "hint": "开着 = 私聊也给模型看候选，但只给通用的图（至少 2 个群都在用的、导入的、AstrBot 管理员私聊收的），不带任何群里的聊天。只在一个群的机器人，私聊里多半没有能发的。"
+      },
+      "plugin_turns": {
+        "description": "别的插件让模型回话时也给候选",
+        "type": "bool",
+        "default": false,
+        "condition": {
+          "show_advanced": true
+        },
+        "hint": "关着 = 翻译、总结这类别的插件发起的回话，和定时任务、后台任务唤醒的回话，不给候选、不配图（标记照样去掉）。AstrBot 自带的「主动回复」、只 @ 不说话时那句按群友算，照常给。"
+      },
+      "groups": {
+        "description": "只在这些群里发（空 = 跟总开关的名单一样）",
+        "type": "list",
+        "default": [],
+        "condition": {
+          "show_advanced": true
+        },
+        "hint": "填了 = 只在这些群里给候选、发图；留空 = 跟总开关的名单一样，两边都填了取交集。跟「收」里的「只在这些群里收」一起用：在斗图群学、在工作群只发不学。"
       }
     }
   }

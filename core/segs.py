@@ -71,8 +71,19 @@ def _url_key(url):
 def stickers_in(segs, most=3):
     """→ [{"key": 凭据（可能是空的：要下载下来按内容算）, "kind": "mface" / "image", "url": 下载地址,
            "file": QQ 给的文件名, "name": 商城表情的官方名字}]，最多 most 张（一条消息刷屏一样的十张只算前几张）"""
+    return _items(segs, most, any_image=False)
+
+
+def images_in(segs, most=1):
+    """消息里的图（批次 7，「/表情包 收」用）：跟 stickers_in 一样的格式，但图片段不看 sub_type（普通图也算，收不收交给规则）"""
+    return _items(segs, most, any_image=True)
+
+
+def _items(segs, most, any_image=False):
     out = []
     for s in segs or ():
+        if not isinstance(s, dict):
+            continue
         t, d = s.get("type"), s.get("data") or {}
         if not isinstance(d, dict):
             continue
@@ -87,7 +98,7 @@ def stickers_in(segs, most=3):
             else:
                 continue
             out.append({"key": key, "kind": "mface", "url": url, "file": eid, "name": name})
-        elif t == "image" and is_sticker_image(d):
+        elif t == "image" and (any_image or is_sticker_image(d)):
             file = str(d.get("file") or "")
             key = "f:" + file[:100] if key_ok(file) else ""
             if not url and not file:
@@ -96,6 +107,18 @@ def stickers_in(segs, most=3):
         if len(out) >= most:
             break
     return out
+
+
+def msg_segs(d):
+    """OneBot get_msg 的返回 → 那条消息的消息段（数组或 CQ 码字符串都认）；不是 dict → []"""
+    if not isinstance(d, dict):
+        return []
+    msg = d.get("message")
+    if isinstance(msg, list):
+        return [s for s in msg if isinstance(s, dict)]
+    if isinstance(msg, str):
+        return cq_segs(msg)
+    return []
 
 
 def plain_text(segs):
@@ -109,3 +132,44 @@ def plain_text(segs):
 
 def at_ids(segs):
     return [str((s.get("data") or {}).get("qq") or "") for s in segs or () if s.get("type") == "at"]
+
+
+def reply_id(segs):
+    """消息里引用（回复）的那条的消息编号（OneBot reply 段的 data.id，统一成字符串）；没引用 → ''（sticker-07：回复机器人那张图发「禁」）"""
+    for s in segs or ():
+        if isinstance(s, dict) and s.get("type") == "reply":
+            v = (s.get("data") or {}).get("id") if isinstance(s.get("data"), dict) else None
+            v = "" if v is None else str(v).strip()
+            if v:
+                return v
+    return ""
+
+
+def image_names(segs):
+    """消息里每张图（图片段 / 商城表情）能拿来对号的字：QQ 给的文件名、md5（有的 NapCat 带）、商城表情 id → 去重的列表"""
+    out = []
+    for s in segs or ():
+        if not isinstance(s, dict) or s.get("type") not in ("image", "mface"):
+            continue
+        d = s.get("data") if isinstance(s.get("data"), dict) else {}
+        for k in ("file", "md5", "file_unique", "emoji_id"):
+            v = str(d.get(k) or "").strip()
+            if v and v not in out:
+                out.append(v)
+    return out
+
+
+def msg_info(d):
+    """OneBot get_msg 的返回（被回复的那条）→ {"time": 秒（拿不到 0）, "sender": 谁发的（字符串，拿不到 ''）, "names": image_names}；
+    不是 dict → None。message 是消息段数组或 CQ 码字符串都认"""
+    if not isinstance(d, dict):
+        return None
+    try:
+        t = int(float(d.get("time") or 0))
+    except (TypeError, ValueError, OverflowError):
+        t = 0
+    sender = d.get("sender") if isinstance(d.get("sender"), dict) else {}
+    uid = sender.get("user_id", d.get("user_id"))
+    msg = d.get("message")
+    segs = [s for s in msg if isinstance(s, dict)] if isinstance(msg, list) else cq_segs(msg) if isinstance(msg, str) else []
+    return {"time": t, "sender": "" if uid is None else str(uid).strip(), "names": image_names(segs)}

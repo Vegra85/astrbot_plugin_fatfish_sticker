@@ -1,6 +1,62 @@
 # -*- coding: utf-8 -*-
 """配置分组的读法（照活人感的写）：_conf_schema.json 按「总开关 / 收 / 认 / 发」分了组，每组包一层当扁平字典读。
-用户手改配置文件改坏了（类型不对、少了一组）也不会报错，一律退回默认值。"""
+用户手改配置文件改坏了（类型不对、少了一组）也不会报错，一律退回默认值。
+
+配置分层（统一做法二）：新手默认只看得到 CONF_TIERS 里标 basic 的几项，其余收在「显示高级项」（show_advanced）后面 ——
+藏起来的照样生效。这张表是数据：tests/test_config.py 拿它跟 _conf_schema.json 两头对（以后每加一个键都要在这里登记，
+不然单测红）；以后体检的「哪里不对」指到高级项时，也按它写「先打开「显示高级项」」。"""
+
+BASIC, ADVANCED, SWITCH = "basic", "advanced", "switch"
+# 键（组.键；最外层的直接写键）→ basic 新手默认看得到 / advanced 收在「显示高级项」后面 / switch 就是那个开关
+CONF_TIERS = {
+    "basic.enabled": BASIC,
+    "basic.groups": BASIC,
+    "show_advanced": SWITCH,  # 最外层：显示全部分组（collect 整组）
+    "collect.groups": ADVANCED,  # 批次 7（sticker-C7）：只在这些群里收（空 = 跟 basic.groups 一样；两边都填取交集）
+    "collect.min_people": ADVANCED,
+    "collect.min_people_mface": ADVANCED,  # 批次 7（sticker-03）：商城表情几个人用过就认（0 = 跟 min_people 一样）
+    "collect.skip_ai": ADVANCED,
+    "collect.skip_users": ADVANCED,  # 批次 7（sticker-C7）：这些人发的不记（QQ 号只在配置里，运行时按 lib.hid 比）
+    "collect.rule_screenshot": ADVANCED,
+    "collect.rule_text": ADVANCED,
+    "collect.rule_photo": ADVANCED,
+    "learn.vision_provider_id": BASIC,
+    "learn.daily": BASIC,
+    "learn.show_advanced": SWITCH,
+    "learn.use_seememe": ADVANCED,
+    "learn.bot_names": ADVANCED,
+    "learn.bot_look": ADVANCED,
+    "learn.send_usage": ADVANCED,
+    "learn.extra_rules": ADVANCED,  # 批次 3（sticker-14）：群主加的「另外还不收什么」
+    "learn.review": ADVANCED,  # 批次 7（sticker-C5）：认好的图先审再发（不审 / 拿不准的先审 / 全部先审，默认不审）
+    "learn.price_miss": ADVANCED,
+    "learn.price_hit": ADVANCED,
+    "learn.price_out": ADVANCED,
+    "serve.rate_max": BASIC,
+    "serve.show_advanced": SWITCH,
+    "serve.cands": ADVANCED,
+    "serve.cooldown_min": ADVANCED,
+    "serve.rate_window_min": ADVANCED,
+    "serve.streaming": ADVANCED,  # 批次 4（sticker-04）：开着流式输出时也发（说完再单独补一张）
+    "serve.qq_sticker": ADVANCED,  # 批次 5（sticker-02）：QQ 上发成表情包样式（关掉 = 老样子，图在字里）
+    "serve.yield_images": ADVANCED,  # 批次 5（sticker-C6）：别的插件这一条也发图时 我让 / 都发
+    "serve.scope": ADVANCED,  # 批次 6（sticker-06）：表情包在哪些群能发（默认「本群用过的 + 通用的」）
+    "serve.private": ADVANCED,  # 批次 6（sticker-16）：私聊里也发（只发通用的图）
+    "serve.plugin_turns": ADVANCED,  # 批次 6（sticker-C2）：别的插件 / 定时任务让模型回话时也给候选（默认关）
+    "serve.groups": ADVANCED,  # 批次 7（sticker-C7）：只在这些群里发（空 = 跟 basic.groups 一样；两边都填取交集）
+}
+
+
+def in_lists(gid, outer, inner):
+    """群名单（批次 7）：outer = 总开关的「只在这些群里开」（外边界），inner = 收 / 发各自的名单；空的 = 不限 →
+    两边都空 = 所有群；只填了一边 = 按那一边；两边都填 = 取交集"""
+    g = str(gid or "")
+    return (not outer or g in outer) and (not inner or g in inner)
+
+
+def tier_of(key):
+    """「learn.bot_look」→ advanced；表里没有 → ''"""
+    return CONF_TIERS.get(str(key or ""), "")
 
 
 class Sub:
@@ -47,8 +103,9 @@ def num(v, default, lo=None, hi=None):
 
 
 def streaming_on(provider_settings, override=None, platform_streams=False):
-    """这一轮 AstrBot 会不会用流式输出（字边生成边发出去，标记来不及换成图）。照 AstrBot 4.29 的判断：
-    配置「流式输出」→ 这一轮 event 上的 enable_streaming 能覆盖 → 平台不支持流式、又选了「关掉」时 AstrBot 按普通的一次发"""
+    """这一轮 AstrBot 会不会用流式输出（字边生成边发出去，「发送前」那一步来不及换图）。照 AstrBot 4.29 的判断：
+    配置「流式输出」→ 这一轮 event 上的 enable_streaming 能覆盖 → 平台不支持流式、又选了「关掉」时 AstrBot 按普通的一次发。
+    插件里用的是 fishkit.turn_streaming（同一套判断，9 个插件共用）；这一份留给单测 [14]"""
     ps = provider_settings if isinstance(provider_settings, dict) else {}
     on = truthy(ps.get("streaming_response"), False)
     if override is not None:
