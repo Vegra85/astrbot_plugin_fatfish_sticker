@@ -1,0 +1,353 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""文档和发版材料（统一做法六、七、五.1；只读文件，不用装 AstrBot）：python tests/test_docs.py [插件目录 默认上一层]
+
+  A 版本号三处一致：metadata.yaml（vX.Y.Z）= main.py 的 VERSION（不带 v）= CHANGELOG 第一节；README 不写「x.y.z 试用版」
+  B metadata.yaml（六.2）：category 是分类 ID（entertainment）、tags 3～6 个且第一个是「鱼力max」、不挂还没做的「斗图」、
+    short_desc ≤ 30 字、desc 第一句讲效果、写了「让路」、不写「细节和配置见 README」；astrbot_version 不收紧、不带 v；没声明 views / pages
+  C README 第一屏（六.1）：标题 → 一句话（≤ 40 字）→「没装 / 装了」对比表 → 3 步上手 → 常见问题；第一屏不写版本号、试用版、系列介绍；
+    「常见问题」就是 core/checkup.faq_md() 那张表（跟面板「哪里不对」、体检的「改：」同一份），第一行「装了没反应」、最后一行指向体检、4～8 行；
+    对比表、「填」那一步写的数跟配置的默认值对得上
+  D README 后面的章节按模板的顺序、每节标题前有 <a id>；「和别的插件一起装」里有 core/yields.md() 那张让路表；
+    配置表列全了每个键（中文名一字不差，常用 / 高级照 core/conf.CONF_TIERS 分）；指令表列全了 main.py 里的子命令；
+    6 位以上的数字只在「反馈」一节；链接只有作者自己的 GitHub；系列旧名只在「鱼力max 系列」那一节；不再让人「自己把 QQ 号抹掉」
+  E i18n（六.3、四.1）：zh-CN / en-US / ja-JP / ru-RU 四个文件、合法 JSON、没有点号键、面板标题 views. 和 pages. 两套都有；
+    zh-CN 只写面板标题；en-US 写了 metadata、默认露出来的配置项和每个 show_advanced，键都在 schema 里；ja-JP / ru-RU 只写面板标题
+  F CHANGELOG（七.2）：第一节「## vX.Y.Z（YYYY-MM-DD）」、先一句话再「升级须知」（默认行为变了的放最前面）、几块按顺序、
+    「修了」每条带差距编号且不重复、这一轮没做的（sticker-22、sticker-C8）不写进「修了」；没有 6 位以上的数字、没有没填的占位符
+  G 打包（五.1、五.4）：.gitattributes 留着 text=auto、加了 tests/ .github/ docs/ 的 export-ignore；.github/workflows/test.yml 在，
+    有四个任务；旁边有 _fishkit 主副本时跟 ci_test.yml 逐字节一样
+"""
+
+import importlib
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent).resolve()
+sys.path.insert(0, str(ROOT))
+CK = importlib.import_module("core.checkup")
+YT = importlib.import_module("core.yields")
+CF = importlib.import_module("core.conf")
+RES = []
+
+NAME = "astrbot_plugin_fatfish_sticker"
+CMD = "表情包"
+NOT_DONE = ("sticker-22", "sticker-C8")  # 这一轮没做的（跟队形、相册里的普通图片）：不许写进「修了」
+
+
+def check(cond, msg, why=""):
+    RES.append((bool(cond), msg))
+    print(("  [过]   " if cond else "  [没过] ") + msg + ("" if cond or not why else f"\n           {str(why)[:900]}"))
+    return bool(cond)
+
+
+def read(rel):
+    p = ROOT / rel
+    return p.read_text(encoding="utf-8") if p.is_file() else ""
+
+
+def load_meta(text):
+    """metadata.yaml → dict。有 PyYAML 就用它（AstrBot 也是 yaml.safe_load）；单测环境不一定装了：退回只认「键: 值」和「  - 项」的读法"""
+    try:
+        import yaml  # noqa: PLC0415
+
+        d = yaml.safe_load(text)
+        return d if isinstance(d, dict) else {}
+    except ImportError:
+        pass
+    d, key = {}, None
+    for raw in text.splitlines():
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        m = re.match(r"^([A-Za-z_][\w-]*):\s*(.*?)\s*$", raw)
+        if m:
+            key, val = m.group(1), m.group(2)
+            d[key] = val.strip("\"'") if val else []
+            continue
+        m = re.match(r"^\s+-\s*(.*?)\s*$", raw)
+        if m and key and isinstance(d.get(key), list):
+            d[key].append(m.group(1).strip("\"'"))
+    return d
+
+
+SCHEMA = json.loads(read("_conf_schema.json"))
+MAIN = read("main.py")
+META = load_meta(read("metadata.yaml"))
+README = read("README.md")
+CHANGELOG = read("CHANGELOG.md")
+LINES = README.splitlines()
+
+
+def sections(text):
+    """README → [(标题, 起始行号, 这一节的字)]（只认「## 」开头的二级标题）"""
+    out, cur, start, buf = [], None, 0, []
+    for i, line in enumerate(text.splitlines()):
+        if line.startswith("## "):
+            if cur is not None:
+                out.append((cur, start, "\n".join(buf)))
+            cur, start, buf = line[3:].strip(), i, []
+        elif cur is not None:
+            buf.append(line)
+    if cur is not None:
+        out.append((cur, start, "\n".join(buf)))
+    return out
+
+
+SECS = sections(README)
+
+
+def sec(prefix):
+    """标题以 prefix 开头的那一节的字（没有 → ""）"""
+    return next((body for title, _, body in SECS if title.startswith(prefix)), "")
+
+
+def desc_of(key):
+    """「learn.daily」→ _conf_schema.json 里它的 description；最外层的键直接写"""
+    g, _, k = key.partition(".")
+    node = (SCHEMA.get(g) or {}) if not k else ((SCHEMA.get(g) or {}).get("items") or {}).get(k) or {}
+    return str(node.get("description") or "")
+
+
+def default_of(key):
+    g, _, k = key.partition(".")
+    node = (SCHEMA.get(g) or {}) if not k else ((SCHEMA.get(g) or {}).get("items") or {}).get(k) or {}
+    return node.get("default")
+
+
+# ═══════════════════════════════ A 版本号 ═══════════════════════════════
+print("[A 版本号三处一致]")
+ver = str(META.get("version") or "")
+check(re.fullmatch(r"v\d+\.\d+\.\d+", ver), "metadata.yaml 的 version 写成 vX.Y.Z", ver)
+mv = re.search(r'^VERSION\s*=\s*"([^"]+)"', MAIN, re.M)
+check(mv and "v" + mv.group(1) == ver, "main.py 的 VERSION（不带 v，显示时前面加 v）= metadata.yaml 的 version", (mv and mv.group(1), ver))
+cl = re.search(r"^##\s+(v\d+\.\d+\.\d+)（(\d{4}-\d{2}-\d{2})）", CHANGELOG, re.M)
+first_h2 = next((ln for ln in CHANGELOG.splitlines() if ln.startswith("## ")), "")
+check(cl and cl.group(1) == ver and first_h2.startswith(f"## {ver}（"), "CHANGELOG 第一节就是这个版本：「## vX.Y.Z（YYYY-MM-DD）」", first_h2)
+check(not re.search(r"\d+\.\d+\.\d+\s*试用版", README) and "试用版" not in README, "README 不写「x.y.z 试用版」（版本号只在 metadata / main.py / CHANGELOG 三处）")
+
+# ═══════════════════════════════ B metadata.yaml ═══════════════════════════════
+print("\n[B metadata.yaml（市场卡片）]")
+check(META.get("name") == NAME and META.get("display_name") == "鱼力max · 表情包懂你", "name、display_name 没变", (META.get("name"), META.get("display_name")))
+check(META.get("category") == "entertainment", "category 是分类 ID：entertainment（中文分类 4.30 的市场认不出）", META.get("category"))
+tags = META.get("tags") if isinstance(META.get("tags"), list) else []
+check(3 <= len(tags) <= 6 and tags[0] == "鱼力max" and len(set(tags)) == len(tags), "tags 3～6 个、不重复、第一个是「鱼力max」", tags)
+check(not {"插件", "AI", "ai", "机器人"} & set(tags) and "表情包" in tags, "tags 没有「插件」「AI」这种空词，有用户会搜的「表情包」", tags)
+check("斗图" not in tags, "tags 不挂还没做的「斗图」（跟队形 sticker-22 做了再挂回去）", tags)
+sd, desc = str(META.get("short_desc") or ""), str(META.get("desc") or "")
+check(0 < len(sd) <= 30 and not re.search(r"v?\d+\.\d+", sd), f"short_desc {len(sd)} 个字（≤ 30），不写版本号", sd)
+first = re.split(r"[。！]", desc, maxsplit=1)[0]
+check("表情包" in first and "细节和配置见 README" not in desc and "让路" in desc and not re.search(r"v\d+\.\d+", desc),
+      "desc：第一句讲效果、写了一起装会让路、不写「细节和配置见 README」、不写版本号", desc[:120])
+check(str(META.get("astrbot_version")) == ">=4.29,<5", "astrbot_version 还是 >=4.29,<5（不收紧：范围不满足 AstrBot 直接不加载）", META.get("astrbot_version"))
+check(META.get("support_platforms") == ["aiocqhttp"] and "views" not in META and "pages" not in META,
+      "只支持 aiocqhttp；没声明 views / pages（4.30 严格校验，写错整份作废）")
+check(META.get("license") == "MIT" and str(META.get("repo", "")) == f"https://github.com/Vegra85/{NAME}", "license、repo 照旧")
+
+# ═══════════════════════════════ C README 第一屏 ═══════════════════════════════
+print("\n[C README 第一屏：一句话 → 对比 → 3 步上手 → 常见问题]")
+check(LINES and LINES[0] == "# 鱼力max · 表情包懂你", "第一行是标题", LINES[:1])
+body = [ln for ln in LINES[1:] if ln.strip()]
+one = body[0] if body else ""
+m1 = re.fullmatch(r"\*\*(.+)\*\*", one.strip())
+check(m1 and len(m1.group(1)) <= 40, f"标题下面第一句是加粗的一句话（{len(m1.group(1)) if m1 else '?'} 个字，≤ 40）", one)
+h2 = [t for t, _, _ in SECS]
+check(h2[:2] == ["3 步上手", "常见问题（症状 → 先看什么 → 改哪项）"], "前两个二级标题：3 步上手、常见问题", h2[:3])
+cut = next((s for t, s, _ in SECS if t.startswith("3 步上手")), 0)
+head_part = "\n".join(LINES[:cut])
+rows = [ln for ln in head_part.splitlines() if ln.startswith("|")]
+check(rows[:2] == ["| 没装 | 装了 |", "|---|---|"] and 3 <= len(rows) - 2 <= 4, f"一句话下面是「没装 / 装了」对比表（{len(rows) - 2} 行）", rows[:2])
+cd, win, rmax = default_of("serve.cooldown_min"), default_of("serve.rate_window_min"), default_of("serve.rate_max")
+check(f"{cd} 分钟内不再发" in head_part and f"{win} 分钟最多 {rmax} 张" in head_part,
+      f"对比表里的数跟配置的默认值一样（同一张 {cd} 分钟、每个群 {win} 分钟最多 {rmax} 张）", rows[-1:])
+start = sec("3 步上手")
+steps = re.findall(r"^(\d)\. \*\*(.+?)\*\*", start, re.M)
+check([s[0] for s in steps] == ["1", "2", "3"] and [s[1] for s in steps] == ["装", "填", "体检"], "3 步：装、填、体检", steps)
+check(f"「{desc_of('learn.vision_provider_id')}」" in start and f"/{CMD} 体检" in start and "显示全部分组" in start and "显示这一组的高级项" in start,
+      "「填」那一步写的是配置里的原名「看图用哪个模型…」；「体检」那一步写了 /表情包 体检；提到其余收在两个高级项开关后面")
+check(f"每天最多认 {CK.CHAT_DAILY} 张" in start and f"/{CMD} 收" in start and f"/{CMD} 试" in start,
+      f"「填」那一步写了退到对话模型时每天最多认 {CK.CHAT_DAILY} 张；不想等的写了导入和「/表情包 收」，当场看效果写了「/表情包 试」")
+faq_sec = sec("常见问题")
+fm = CK.faq_md(SCHEMA)
+check(fm in faq_sec, "「常见问题」那张表就是 core/checkup.faq_md()（跟面板「哪里不对」、体检同一份数据；改了 FAQ 要重新生成 README）",
+      "README 里的表跟 faq_md() 对不上")
+frows = [ln for ln in faq_sec.splitlines() if ln.startswith("| ") and not ln.startswith("| 症状")]
+check(frows and frows[0].startswith("| 装了没反应") and f"/{CMD} 体检" in frows[-1] and 4 <= len(frows) <= 8,
+      f"常见问题 {len(frows)} 行（4～8）：第一行「装了没反应」，最后一行指向体检")
+check(all(e["symptom"] in faq_sec for e in CK.faq_rows(SCHEMA)), "面板「哪里不对」的每个症状 README 里都有")
+fs_end = next((s for t, s, _ in SECS if t.startswith("常见问题")), 0)
+nxt = next((s for t, s, _ in SECS if s > fs_end), len(LINES))
+screen = "\n".join(LINES[:nxt])
+check(not re.search(r"\d+\.\d+\.\d+", screen) and "试用版" not in screen and "九个插件" not in screen and "系列" not in screen,
+      "第一屏不写版本号、试用版、系列介绍（系列放文末）")
+
+# ═══════════════════════════════ D README 后面的章节 ═══════════════════════════════
+print("\n[D README 后面：章节顺序、锚点、让路表、配置表、指令表、号码、链接]")
+ORDER = ["3 步上手", "常见问题", "它具体做什么", "花多少钱", "和别的插件一起装", "配置", "指令", "面板", "隐私", "已知限制",
+         "给别的插件用的接口", "测试", "鱼力max 系列", "反馈"]
+MUST = [x for x in ORDER if x != "给别的插件用的接口"]  # 本插件没有给别的插件用的公开方法：模板说没有就删这一节
+got = [next((i for i, p in enumerate(ORDER) if t.startswith(p)), -1) for t in h2]
+check(-1 not in got and got == sorted(got) and len(set(got)) == len(got) and all(any(t.startswith(p) for t in h2) for p in MUST),
+      "二级标题按模板的顺序、该有的一个不少", h2)
+no_anchor = [t for t, s, _ in SECS if s == 0 or not re.fullmatch(r'<a id="[a-z0-9-]+"></a>', LINES[s - 1].strip())]
+check(not no_anchor, "每个二级标题前一行都有 <a id>（市场页的标题没有锚点）", no_anchor)
+ids = re.findall(r'<a id="([a-z0-9-]+)"></a>', README)
+check(len(ids) == len(set(ids)), "锚点不重名", ids)
+co = sec("和别的插件一起装")
+check(YT.md() in co, "「和别的插件一起装」里有 core/yields.md() 那张让路表（跟体检同一份；改了让路表要重新生成 README）")
+check(all(f"鱼力max · {x}" in co for x in ("看图懂梗", "认 AI", "活人感")) and all(x in co for x in ("天使之心", "主动回复", "隔离对话")),
+      "兄弟插件（看图懂梗、认 AI、活人感）、天使之心和 AstrBot 自带的主动回复、隔离对话各有一行")
+check("1_000_000" in co and "99999" in co and not re.search(r"\d{6,}", co), "钩子先后那张表：优先级写成 1_000_000 这种（没有 6 位以上的连续数字）")
+how = sec("它具体做什么")
+check(all(f"**{x}**" in how for x in ("收", "认", "找", "给", "发", "管")), "「它具体做什么」按 收 → 认 → 找 → 给 → 发 → 管 写")
+
+cfg = sec("配置")
+common, _, adv = cfg.partition("### 高级")
+miss, wrong = [], []
+for key, tier in CF.CONF_TIERS.items():
+    cell = f"{desc_of(key)}（`{key}`）"
+    if not desc_of(key) or cell not in cfg:
+        miss.append(key)
+    elif (tier == CF.ADVANCED) != (cell in adv and cell not in common) or (tier != CF.ADVANCED) != (cell in common and cell not in adv):
+        wrong.append(key)
+keys = [f"{g}.{k}" for g, v in SCHEMA.items() if v.get("type") == "object" for k in v.get("items") or {}] + \
+       [g for g, v in SCHEMA.items() if v.get("type") != "object"]
+check(not miss and set(keys) == set(CF.CONF_TIERS), f"配置表列全了 _conf_schema.json 的 {len(keys)} 个键，写成「中文名（`键`）」、中文名一字不差", miss)
+check(not wrong and "### 常用" in common, "常用 / 高级照 core/conf.CONF_TIERS 分：basic 和 show_advanced 在「常用」表，advanced 在「高级」表", wrong)
+subs = re.findall(r'@sticker_cmd\.command\("([^"]+)"\)', MAIN)
+cs = sec("指令")
+check(subs and not [s for s in subs if f"| /{CMD} {s}" not in cs], f"指令表列全了 main.py 里的 {len(subs)} 个子命令", [s for s in subs if f"| /{CMD} {s}" not in cs])
+check("名片" in cs and "admins_id" in cs, "指令一节写了身份只认 QQ 给的群身份（名片冒充的不算）、AstrBot 管理员要填 admins_id")
+
+long_bad, fb_nums = [], set()
+for title, s, body_ in SECS:
+    for i, line in enumerate(body_.splitlines(), s + 2):
+        for m in re.finditer(r"\d{6,}", line):
+            (fb_nums.add(m.group(0)) if title.startswith("反馈") else long_bad.append(f"第 {i} 行（{len(m.group(0))} 位）"))
+check(not long_bad and len(fb_nums) <= 1 and not re.search(r"\d{6,}", "\n".join(LINES[:SECS[0][1]] if SECS else LINES)),
+      "6 位以上的数字只在「反馈」一节（作者定的公开反馈群号，最多一个）", long_bad[:5])
+check(h2 and h2[-1] == "反馈", "「反馈」是最后一节（全文唯一能写号码的地方）", h2[-1:])
+links = re.findall(r"https?://[^\s)>\]」，。]+", README)
+check(links and all(u.startswith("https://github.com/Vegra85/") for u in links), "链接只有作者自己的 GitHub",
+      [u for u in links if not u.startswith("https://github.com/Vegra85/")][:5])
+check(not re.search(r"!\[[^\]]*\]\((?!https://github\.com/Vegra85/)[^)]+\)", README),
+      "图片（如果有）写 https://github.com/Vegra85/<仓库>/raw/main/docs/… 的完整地址（WebUI 显示不了相对路径的图）")
+check("抹掉" not in README and "不用自己抹" in README, "不再让人报问题前自己把 QQ 号抹掉（日志、面板、体检默认打码）")
+old = "大肥" + "鱼"
+check(all(old not in body_ for title, _, body_ in SECS if not title.startswith("鱼力max 系列")) and old not in "\n".join(LINES[:cut]),
+      "系列旧名只在文末「鱼力max 系列」那一节（新模板把系列介绍挪到文末，统一做法六.5）")
+lim, tst = sec("已知限制"), sec("测试")
+check("4.29.4" in lim and "4.30.0b2" in lim and "4.29.4 / 4.30.0b2" in tst and "3.10～3.12" in tst,
+      "已知限制写了测过的 AstrBot 版本；测试一节写了 CI 跑 4.29.4 / 4.30.0b2、Python 3.10～3.12")
+check("5.3" not in README and "5.5" in README, "表情包管理器的版本说明更新到 5.5（以前写的 5.3.x）")
+
+# ═══════════════════════════════ E i18n ═══════════════════════════════
+print("\n[E i18n：四个语言文件]")
+I18N = ROOT / ".astrbot-plugin" / "i18n"
+LOC = {}
+for loc in ("zh-CN", "en-US", "ja-JP", "ru-RU"):
+    p = I18N / f"{loc}.json"
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+    except Exception as e:  # noqa: BLE001
+        d = e
+    LOC[loc] = d if isinstance(d, dict) else {}
+    check(isinstance(d, dict), f"{loc}.json 在、是合法 JSON（最外层是对象）", d if not isinstance(d, dict) else "")
+
+
+def dotted(o, path=""):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if "." in str(k):
+                yield path + str(k)
+            yield from dotted(v, f"{path}{k}.")
+
+
+for loc, d in LOC.items():
+    titles = [((d.get(pre) or {}).get("panel") or {}).get("title") for pre in ("views", "pages")]
+    check(all(titles) and titles[0] == titles[1] and not list(dotted(d)),
+          f"{loc}：views.panel.title 和 pages.panel.title 都有、一样（4.29.4 读 pages.，4.30 先读 views.）；没有点号键", titles)
+zh, en = LOC["zh-CN"], LOC["en-US"]
+check(set(zh) == {"views", "pages"} and "表情包懂你" in zh["views"]["panel"]["title"],
+      "zh-CN 只写面板标题（配置的中文以 _conf_schema.json 为准，不重复写）", sorted(zh))
+md_ = en.get("metadata") or {}
+check(all(md_.get(k) for k in ("display_name", "short_desc", "desc")) and md_.get("display_name", "").startswith("FatFish · "),
+      "en-US 写了 metadata：display_name（FatFish · …）、short_desc、desc", sorted(md_))
+ec = en.get("config") or {}
+extra = []
+
+
+def walk(o, sch, path):
+    for k, v in (o or {}).items():
+        if k in ("description", "hint", "labels", "subtitles"):
+            continue
+        if not isinstance(sch, dict) or k not in sch:
+            extra.append(path + k)
+        elif isinstance(v, dict) and sch[k].get("type") == "object":
+            walk(v, sch[k].get("items") or {}, f"{path}{k}.")
+
+
+walk(ec, SCHEMA, "")
+check(not extra, "en-US 的 config 键都在 _conf_schema.json 里（改了键名忘了改翻译会在这里红）", extra)
+
+
+def en_desc(key):
+    g, _, k = key.partition(".")
+    node = (ec.get(g) or {}) if not k else ((ec.get(g) or {}).get(k) or {})
+    return (node or {}).get("description")
+
+
+shown = [k for k, t in CF.CONF_TIERS.items() if t in (CF.BASIC, CF.SWITCH)]
+groups_shown = [g for g, v in SCHEMA.items() if v.get("type") == "object" and not v.get("condition")]
+check(all(en_desc(k) for k in shown) and all((ec.get(g) or {}).get("description") for g in groups_shown),
+      f"en-US 翻了默认露出来的 {len(shown)} 项（含 {sum(1 for k in shown if k.endswith('show_advanced'))} 个 show_advanced）和看得到的 {len(groups_shown)} 个分组名",
+      [k for k in shown if not en_desc(k)] + [g for g in groups_shown if not (ec.get(g) or {}).get("description")])
+check(all(set(LOC[x]) == {"views", "pages"} for x in ("ja-JP", "ru-RU")), "ja-JP、ru-RU 只写面板标题")
+
+# ═══════════════════════════════ F CHANGELOG ═══════════════════════════════
+print("\n[F CHANGELOG 第一节]")
+parts = re.split(r"^## ", CHANGELOG, flags=re.M)
+top = parts[1] if len(parts) > 1 else ""
+paras = [p.strip() for p in top.split("\n\n")[1:] if p.strip()]
+check(paras and paras[0].startswith("一句话：") and len(paras) > 1 and paras[1].startswith("**升级须知**"),
+      "先一句话，紧跟着「升级须知」", [p[:20] for p in paras[:2]])
+check(len(paras) > 2 and paras[2].startswith("- **默认行为变了的**"), "升级须知下面第一条就是「默认行为变了的」（要用户动手的放最前面）", paras[2][:30] if len(paras) > 2 else "")
+blocks = re.findall(r"^- \*\*([^*]+)\*\*：", top, re.M)
+order = ["新手", "体检", "面板", "隐私", "花费", "AstrBot 4.30", "修了", "测试"]
+pos = [blocks.index(b) for b in order if b in blocks]
+check(all(b in blocks for b in order) and pos == sorted(pos), "几块都在、按七.2 的顺序：新手、体检、面板、隐私、花费、AstrBot 4.30、修了、测试", blocks)
+fixed = top.split("**修了**", 1)[-1].split("**测试**", 1)[0]
+fix_lines = [ln.strip() for ln in fixed.splitlines() if ln.strip().startswith("- ")]
+ids_ = [m.group(1) for ln in fix_lines for m in [re.search(r"（(sticker-(?:\d{2}|C\d))）$", ln)] if m]
+no_id = [ln[:30] for ln in fix_lines if not re.search(r"（sticker-(?:\d{2}|C\d)）$", ln)]
+check(fix_lines and not no_id and len(set(ids_)) == len(ids_) == len(fix_lines),
+      f"「修了」{len(fix_lines)} 条，每条末尾带差距编号（sticker-xx），编号不重复", no_id[:3] or ids_)
+check(not [x for x in NOT_DONE if x in fixed], "这一轮没做的（跟队形、相册里的普通图片）不写进「修了」", [x for x in NOT_DONE if x in fixed])
+tst_block = top.split("**测试**", 1)[-1]
+check("4.29.4" in tst_block and "4.30.0b2" in tst_block and "GitHub Actions" in tst_block, "「测试」写了两个 AstrBot 版本的 e2e 和 GitHub Actions")
+check(not re.search(r"\d{6,}", CHANGELOG), "CHANGELOG 里没有 6 位以上的数字（不贴真实号码）")
+check("{{" not in CHANGELOG and "{{" not in README, "没有没填的占位符")
+
+# ═══════════════════════════════ G 打包、CI ═══════════════════════════════
+print("\n[G .gitattributes、CI]")
+ga = read(".gitattributes")
+check(re.search(r"(?m)^\* text=auto\s*$", ga), ".gitattributes 原来的 text=auto 留着")
+check(all(re.search(rf"(?m)^{re.escape(d)}\s+export-ignore\s*$", ga) for d in ("tests/", ".github/", "docs/")),
+      "tests/ .github/ docs/ 都 export-ignore（市场下载包不带测试、CI、截图）")
+ci = read(".github/workflows/test.yml")
+check(ci and all(re.search(rf"(?m)^  {j}:\s*$", ci) for j in ("contract", "unit", "e2e", "family")),
+      ".github/workflows/test.yml 在，有 contract / unit / e2e / family 四个任务")
+master = ROOT.parent / "_fishkit" / "ci_test.yml"
+if master.is_file():
+    check(master.read_bytes() == (ROOT / ".github" / "workflows" / "test.yml").read_bytes(), "跟 _fishkit/ci_test.yml 逐字节一样（9 个仓库同一份）")
+else:
+    print("  [没测] 旁边没有 _fishkit 主副本（单独的插件仓库里正常）：不比对 ci_test.yml")
+
+ok = sum(1 for c, _ in RES if c)
+bad = [m for c, m in RES if not c]
+print("\n" + "=" * 60 + f"\n  结果：{ok} 项过了" + (f"，{len(bad)} 项没过" if bad else "，全过"))
+for m in bad:
+    print("    -", m)
+print("=" * 60)
+sys.exit(1 if bad else 0)

@@ -64,6 +64,24 @@ def sticker_png(seed=1, **kw):
     return _bytes(sticker(seed, **kw), "PNG")
 
 
+def sticker_variant(seed=1, caption_seed=1, size=240, caption=1, bg=(255, 255, 255), face=(250, 200, 60)):
+    """同一张底图换配字（熊猫头、猫猫头这类系列）：脸和装饰跟 sticker(seed) 一模一样（同一个 seed），
+    底下的字用独立的随机数（caption_seed 定）—— 换了 caption_seed 就是换了一句字，脸一笔不变"""
+    im = sticker(seed, size=size, caption=0, bg=bg, face=face)  # caption=0：只画脸（随机数的用法跟画字之前一样）
+    rnd = random.Random(f"caption-{seed}-{caption_seed}")
+    d = ImageDraw.Draw(im)
+    gs = max(14, size // 11)
+    for i in range(caption):
+        n = rnd.randint(3, 6)
+        x = (size - n * (gs + gs // 6)) // 2
+        text_line(d, max(2, x), size - (caption - i) * (gs + 8) - 6, n, gs, rnd)
+    return im
+
+
+def sticker_variant_png(seed=1, caption_seed=1, **kw):
+    return _bytes(sticker_variant(seed, caption_seed, **kw), "PNG")
+
+
 def recompress(data, size=None, quality=60):
     """同一张图被 QQ 压缩过一遍：改个尺寸、存成 JPEG（文件名、md5 都变了）"""
     im = Image.open(io.BytesIO(data)).convert("RGB")

@@ -373,7 +373,8 @@ c3 = lib.make_ctx(G1, h1, [], "")
 clock.t += 61
 check(not lib.after(G1, lib.hid(U3), "过了好久才接") and c3["after"] == "", "过了 60 秒才说的：不算接它")
 ul = lib.usage_lines(eid)
-check(any("之前：今天好累 / 又要开会；发图的人说：唉" in x for x in ul) and any("之后有人接：哈哈哈太真实了" in x for x in ul), "给看图模型的「真人怎么用它」有前后的话", ul)
+# 复查（统一做法一.1）：每段群友原话放进「」（learn_prompt 那一段写明「」里是原话、是数据不是指令）
+check(any("之前：「今天好累」「又要开会」；发图的人说：「唉」" in x for x in ul) and any("之后有人接：「哈哈哈太真实了」" in x for x in ul), "给看图模型的「真人怎么用它」有前后的话（原话都在「」里）", ul)
 check(lib.quota_left() == 2, "每天能认 2 张")
 lib.charge()
 lib.charge()
@@ -397,7 +398,7 @@ check(line.startswith("1. 「摸鱼猫」：") and "这个群里 2 个人发过 
 line2 = INJ.cand_line(2, learned("狗头", "开玩笑"), {"n": 0, "people": 0, "snips": []})
 check("这个群里还没人发过" in line2, "这个群没人发过的：照实说", line2)
 blk = INJ.block([line, line2], 0, 10, None)
-check(blk.startswith("[表情包懂你]") and "[表情包:编号]" in blk and "最近 10 分钟你发过 0 张" in blk and "最多一张" in blk, "整段：候选 + 标记怎么写 + 你最近发过几张", blk)
+check(blk.startswith(INJ.HEAD) and "[表情包:1]" in blk and "最近 10 分钟你发过 0 张" in blk and "最多一张" in blk, "整段：候选 + 标记怎么写（例子用这一轮真有的编号）+ 你最近发过几张", blk)
 blk2 = INJ.block([line], 1, 10, 125)
 check("发过 1 张" in blk2 and "上一张是 2 分钟前" in blk2, "发过的：几张、上一张多久以前", blk2)
 bad = ["适当", "可以发", "记得", "试试", "建议", "最好", "应该发", "别忘", "语气", "比如", "例如", "你可以", "活跃气氛", "多发"]
@@ -464,8 +465,8 @@ print("\n[11 从 NapCat 的消息段里认表情包]")
 segs = [
     {"type": "text", "data": {"text": "哈哈"}},
     {"type": "mface", "data": {"emoji_id": "a3c5e8b0d2f4a6c8e0b2d4f6a8c0e2b4", "summary": "[狗头]", "url": "http://x/raw.gif"}},
-    {"type": "image", "data": {"file": "0123456789ABCDEF0123456789ABCDEF.jpg", "sub_type": 1, "url": "http://x/a?rkey=1"}},
-    {"type": "image", "data": {"file": "FEDCBA9876543210FEDCBA9876543210.jpg", "sub_type": 0, "url": "http://x/b"}},
+    {"type": "image", "data": {"file": "A1B2C3D4E5F6A7B8C9D0E1F2A3B4C5D6.jpg", "sub_type": 1, "url": "http://x/a?rkey=1"}},
+    {"type": "image", "data": {"file": "F9E8D7C6B5A4F3E2D1C0B9A8F7E6D5C4.jpg", "sub_type": 0, "url": "http://x/b"}},
     {"type": "image", "data": {"file": "image.jpg", "summary": "[动画表情]", "url": "http://x/c"}},
 ]
 st = SG.stickers_in(segs)
@@ -474,11 +475,11 @@ check(
     "商城表情：凭据用它的 id（跟看图懂梗一样）、官方名字从摘要里拿",
     st,
 )
-check(st[1]["key"] == "f:0123456789ABCDEF0123456789ABCDEF.jpg", "sub_type=1 的图：凭据用 QQ 给的文件名（内容哈希）")
-check(all(x["file"] != "FEDCBA9876543210FEDCBA9876543210.jpg" for x in st), "sub_type=0 的普通图（照片、截图）：不收")
+check(st[1]["key"] == "f:A1B2C3D4E5F6A7B8C9D0E1F2A3B4C5D6.jpg", "sub_type=1 的图：凭据用 QQ 给的文件名（内容哈希）")
+check(all(x["file"] != "F9E8D7C6B5A4F3E2D1C0B9A8F7E6D5C4.jpg" for x in st), "sub_type=0 的普通图（照片、截图）：不收")
 check(st[2]["key"] == "" and st[2]["url"] == "http://x/c", "摘要写着「[动画表情]」也算；文件名「image.jpg」会撞，不当凭据（下载下来按内容算）")
 check(SG.plain_text(segs) == "哈哈", "消息里的字")
-cq = SG.cq_segs("看[CQ:image,file=ABCDEF0123456789ABCDEF0123456789.png,sub_type=1,url=http://x/d&amp;e=1]")
+cq = SG.cq_segs("看[CQ:image,file=ABCDEF01A23B45C67D89ABCDEF01A23B.png,sub_type=1,url=http://x/d&amp;e=1]")
 check(len(SG.stickers_in(cq)) == 1 and SG.stickers_in(cq)[0]["url"] == "http://x/d&e=1", "NapCat 配成字符串（CQ 码）上报的也认")
 check(SG.stickers_in([{"type": "image", "data": {"sub_type": 1}}]) == [], "没地址也没文件名的：跳过")
 
@@ -593,7 +594,7 @@ own = "汐" + "米"
 check(TEXTS and not [str(x.relative_to(D)) for x in TEXTS if own in x.read_text(encoding="utf-8")], "插件跟本体机器人是分开的：代码、注释、文档里都没有它的名字", [str(x.relative_to(D)) for x in TEXTS if own in x.read_text(encoding="utf-8")])
 big = "大肥" + "鱼"
 left = [str(x.relative_to(D)) for x in TEXTS if big in x.read_text(encoding="utf-8") and x.name not in ("metadata.yaml", "README.md")]
-check(not left, "系列的旧名只在 metadata 的标签和 README 开头的系列说明里（跟已发布的四个插件一样）", left)
+check(not left, "系列的旧名只在 metadata 的标签和 README 里（README 里只在文末「鱼力max 系列」那一节：tests/test_docs.py 对）", left)
 
 ok = sum(1 for c, _ in RES if c)
 bad = [m for c, m in RES if not c]
