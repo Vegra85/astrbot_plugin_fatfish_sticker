@@ -473,7 +473,7 @@ async def part_prune(tmp):
 
     pl, _m = stub.plugin(Path(tmp) / "p", config={"learn": {"vision_provider_id": "vis"}}, context=stub.FakeContext(reply=REPLY))
     pl._closed = True
-    root = Path(pl.data_dir).parent / "meme_manager" / "packs" / "fun"
+    root = pl.intake.root() / "fun"  # v0.2.1：原包在本插件数据目录的 import_packs/ 里（不再去读表情包管理器的目录）
     (root / "memes" / "开心").mkdir(parents=True, exist_ok=True)
     data = I.sticker_png(9)
     (root / "memes" / "开心" / "0.png").write_bytes(data)

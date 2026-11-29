@@ -35,8 +35,12 @@ sub_type=1 的小表情；做不到（不是 aiocqhttp、能力检测没过、se
 QQ 群主 / 群管理员只让本群不发；不写编号 = 回复的那张 / 本群最近一张。
 除了收群消息，别的钩子开头先问 fishkit.hook_allows：AstrBot 4.29.4 在「会话管理」里按会话关掉插件时只挡消息 handler，
 钩子照样来（4.30 自己就不派发了，直接放行）。
-隐私：日志、面板、指令回复、导出里不出现群号、QQ 号、操作者的名字 —— 群写「群#xxxx」（fishkit 的 Masker，九个鱼力max 插件
-共用一份盐：data/plugin_data/fatfish_common/，写不了退回本插件目录），日志另装 fishkit 的兜底过滤（5 位以上的数字换成 [号]）。
+隐私：日志、面板、指令回复、导出里不出现群号、QQ 号、操作者的名字 —— 群写「群#xxxx」（fishkit 的 Masker；盐只存本插件自己的
+数据目录 fishkit_mask_salt.txt（v0.2.1 起，插件市场规则：插件只读写自己的 data/plugin_data/<插件名>/），同一个群在各插件里编号不一样；
+写不了就只在内存里），日志另装 fishkit 的兜底过滤（5 位以上的数字换成 [号]）。
+只读写本插件的数据目录（v0.2.1）：不碰 data/plugin_data/ 下别的目录（老的 fatfish_common/ 不读、不删）、别的插件的目录和配置文件、
+AstrBot 的 data/config；兄弟插件的东西走它的公开方法（看图懂梗的 stickers、认 AI 的 is_bot）。导入的包要用户先复制进本插件的 import_packs/；
+消息里带的本机图片只读 AstrBot 的数据目录、系统临时目录、本插件数据目录里的（modules/collect_mod.local_ok）。
 存档（统一做法一.5）：
   library.json  库。分块编码、在线程里写、脏了攒 5 秒写一次、关插件时马上写一次（都照旧）；写盘换成 fishkit 的原子写
                 （临时文件 + fsync + os.replace），每天第一次写之前把盘上那份留一份 backups/library.bak-年月日.json（留 3 份）。
@@ -49,7 +53,8 @@ QQ 群主 / 群管理员只让本群不发；不写编号 = 回复的那张 / �
   没存原图的照老规矩比，下次存图时补。群友撤回（sticker-C4）在 modules/collect_mod 里处理：通知不进聊天缓存，撤回的那次用法 / 那句话不再算数。
 「今天」一律按 AstrBot 设置的时区（fishkit.Clock(context)）：库的名额、账本、备份文件名都用同一个钟。
 批次 7：
-  冷启动导入（sticker-03，modules/intake_mod）：面板一键导入同一个 AstrBot 里表情包管理器的包（只读本地文件，预览 + 60 秒确认码），
+  冷启动导入（sticker-03，modules/intake_mod）：面板一键导入表情包管理器格式的包（v0.2.1 起只读用户复制进本插件数据目录 import_packs/ 的，
+  不再去读它的目录；预览 + 60 秒确认码），
   「/表情包 收」（AstrBot 管理员、QQ 群主 / 群管理员）：回复一张图收进库，不用凑人数，照样扣认图名额、过两道过滤。
   先审后发（sticker-C5，learn.review，默认不审）：「/表情包 待审 / 通过 / 不收」只给 AstrBot 管理员。
   别记我（sticker-C7）：「/表情包 别记我 / 可以记我」谁都能用、只管自己；collect.skip_users；收和发的群名单分开设
@@ -97,7 +102,7 @@ from .modules.panel_mod import PanelMod
 from .modules.serve_mod import ServeMod
 
 PLUGIN_NAME = "astrbot_plugin_fatfish_sticker"
-VERSION = "0.2.0"  # 不带 v（显示时前面加 v）；跟 metadata.yaml 的 version、CHANGELOG 第一节一样（契约检查、tests/test_docs.py 对）
+VERSION = "0.2.1"  # 不带 v（显示时前面加 v）；跟 metadata.yaml 的 version、CHANGELOG 第一节一样（契约检查、tests/test_docs.py 对）
 TAG = "[表情包懂你]"
 LISTEN_PRIORITY = sys.maxsize - 30
 REQ_PRIORITY = -sys.maxsize + 50
@@ -118,7 +123,6 @@ DH2_SEC = 60  # 老条目补第二道指纹（配字区）：多久补一批
 DH2_BATCH = 20  # 一批最多补几张（读原图、在线程里算）
 SAVE_DELAY = 5.0  # 库脏了满几秒才写一次盘（中间再怎么变也只写这一次；关的时候马上写）
 MAX_FILES = 1000  # 最多存多少张原图（超了清掉最没用的那些的原图，记录留着；下次有人发时存回来，不用再认）
-COMMON_DIR = "fatfish_common"  # 九个鱼力max 插件共用的目录（data/plugin_data/ 下），打码的盐放这里
 ADMIN_WHO = "AstrBot 管理员"  # 全局禁用 / 解禁（AstrBot 管理员）写进动态记录的身份；群主 / 群管理员的只管本群（modules/ban_mod）
 BAK_KEEP = 3  # library.json 每天留一份 .bak（data 目录下的 backups/），一共留几份
 TAG_KEEP = 5  # 迁移之前留的（-v1）、内容认不出时留的（-odd）这种带标记的备份：不进每天的轮转，只按个数留这么多份
@@ -137,10 +141,9 @@ _ON_BEGIN = getattr(filter, "on_agent_begin", None)  # 两版都有（4.29.4 ast
 
 
 def make_masker(data_dir):
-    """打码用的 Masker：先用九个插件共用的盐（data/plugin_data/fatfish_common/），写不了退回本插件自己的数据目录。
-    同一个群在每个鱼力max 插件的日志、面板里都是同一个「群#xxxx」，排查时对得上"""
-    d = Path(data_dir)
-    return fk.Masker.from_dir(d, shared_dir=d.parent / COMMON_DIR)
+    """打码用的 Masker：盐只存本插件自己的数据目录（fishkit_mask_salt.txt；插件市场规则：插件只读写自己的 data/plugin_data/<插件名>/）。
+    同一个群在各鱼力max 插件里的「群#xxxx」不一样（只影响显示）；老的 data/plugin_data/fatfish_common/ 不读、不删。写不了 → 只在内存里"""
+    return fk.Masker.from_dir(Path(data_dir))
 
 
 _NO_PRUNE = 10 ** 4  # 交给 fishkit.backup_now 的 keep：它自己不裁（它按个数裁整个 backups/，会把带标记的那几份也挤掉），裁剪在 prune_backups 里分开算

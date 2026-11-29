@@ -738,7 +738,7 @@ def chk_library(f):
     if ok_n == 0 and not imported:
         return item("own.library", G_OWN, "warn", "库里能发的 0 张", now=f"能发 0 张 · 等着认 {wait} 张 · 一共跟踪 {total} 张；没导入过",
                     why=f"没有能发的就一张都不给模型看。群里要有 {people} 个不同的人发过同一张才会认",
-                    fix="装了表情包管理器的话：面板「导入」一键导它的包（不用等）；或者把这一项调成 1",
+                    fix="装了表情包管理器的话：把它的包文件夹复制到本插件数据目录的 import_packs/ 下，面板「导入」一键导（不用等）；或者把这一项调成 1",
                     ref="plugin:collect.min_people", f=f)
     if ok_n == 0:
         return item("own.library", G_OWN, "warn", "库里能发的 0 张", now=f"能发 0 张（导入过 {imported} 张，都不能发）· 一共跟踪 {total} 张",
@@ -1013,7 +1013,7 @@ FAQ = (
         "id": "private",
         "symptom": "私聊里不发",
         "look": "面板「最近几轮」：私聊那几轮是不是「私聊关着」「不在范围里」。私聊只发通用的图，只在一个群的机器人多半没有："
-                "面板「导入」表情包管理器的包（导入的算通用的），或者 AstrBot 管理员私聊把图跟「/表情包 收」一起发（私聊收的算通用的）",
+                "把表情包管理器的包复制到本插件数据目录的 import_packs/ 下、面板「导入」（导入的算通用的），或者 AstrBot 管理员私聊把图跟「/表情包 收」一起发（私聊收的算通用的）",
         "fix": (
             ("plugin:serve.private", "确认开着（只发通用的图：至少 2 个群用过的、导入的、AstrBot 管理员私聊收的）"),
         ),

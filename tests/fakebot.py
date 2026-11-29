@@ -454,6 +454,8 @@ class Run:
         token = jwt.encode({"username": "astrbot", "exp": int(time.time()) + 7200}, SECRET, algorithm="HS256")
         self.hdr = {"Authorization": f"Bearer {token}"}
         self.test_nums, self.test_names = (), ()
+        self.plugins = set()  # 测试装的小插件（它们自己的 plugin_data 目录不算本插件建的）
+        self.pdata_before = None  # AstrBot 第一次起来之前 plugin_data 下已经有的（astrbot init、测试自己放的）
 
     # ───── 检查 ─────
     def check(self, cond, msg, why=""):
@@ -467,6 +469,7 @@ class Run:
 
     # ───── 搭 AstrBot ─────
     def add_plugin(self, name, code):
+        self.plugins.add(name)
         p = self.root / "data" / "plugins" / name
         p.mkdir(parents=True, exist_ok=True)
         (p / "metadata.yaml").write_text(f"name: {name}\ndisplay_name: {name}\ndesc: e2e 测试用\nversion: v0.0.1\nauthor: e2e\nrepo: https://example.invalid/e2e\n", encoding="utf-8")
@@ -511,7 +514,13 @@ class Run:
             self.env[k] = "http://127.0.0.1:9"  # 不连外网：AstrBot 自己要去拿的东西走一个没人听的代理；本机的假服务直连
         self.env["NO_PROXY"] = self.env["no_proxy"] = "127.0.0.1,localhost"
 
+    def pdata_names(self):
+        pd = self.root / "data" / "plugin_data"
+        return sorted(p.name for p in pd.iterdir()) if pd.is_dir() else []
+
     def start(self):
+        if self.pdata_before is None:
+            self.pdata_before = set(self.pdata_names())
         if self.log is None:
             self.log = open(self.root / "astrbot_stdout.log", "w", encoding="utf-8")
         self.proc = subprocess.Popen([ASTRBOT, "run"], cwd=self.root, env=self.env, stdout=self.log, stderr=subprocess.STDOUT)
@@ -706,10 +715,21 @@ class Run:
                 nb = [(t[:120], self.num_leaks(t)) for t, _ns in blocks if self.num_leaks(t)]
                 self.check(not nb, f"隐私守护：4.30 的对话事件日志里我们那段候选（{len(blocks)} 段）没有群号、QQ 号", nb[:2])
 
+    def plugin_data_guard(self):
+        """插件市场规则（v0.2.1）：本插件只读写自己的 data/plugin_data/<插件名>/。跑完以后 plugin_data 下比 AstrBot 起来之前多出来的，
+        只能是本插件自己的目录和测试装的小插件的目录（老的九个插件共用的 fatfish_common/ 也不建）"""
+        now = self.pdata_names()
+        new = [n for n in now if n not in (self.pdata_before or set()) and n != PNAME and n not in self.plugins]
+        self.check(PNAME in now and not new and "fatfish_common" not in now,
+                   f"plugin_data 下除了本插件自己的目录，没有被它建出来的别的目录或文件（AstrBot 起来之前就有的：{sorted(self.pdata_before or ())}）",
+                   (now, new))
+
     def finish(self, guard=True):
-        """最后两条固定（本插件的 Traceback、隐私守护）→ 汇总 → 退出码"""
+        """最后三条固定（本插件的 Traceback、只写自己的数据目录、隐私守护）→ 汇总 → 退出码"""
         tb = self.mine_tracebacks()
         self.check(not tb, "日志里没有本插件的 Traceback", tb[:1])
+        if self.pdata_before is not None:
+            self.plugin_data_guard()
         if guard:
             self.privacy_guard()
         ok = sum(1 for c, _ in self.res if c)

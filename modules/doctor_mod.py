@@ -407,7 +407,7 @@ class DoctorMod:
             c = h.lib.counts()
             if not int(c.get("ok") or 0) and not int((c.get("src") or {}).get("import") or 0):
                 out.append({"id": "empty", "level": "warn",
-                            "text": "库里能发的 0 张、也没导入过：群里有几个人发过同一张才会认；装了表情包管理器的话，点「导入」一键导它的包"})
+                            "text": "库里能发的 0 张、也没导入过：群里有几个人发过同一张才会认；装了表情包管理器的话，把它的包文件夹复制到本插件数据目录的 import_packs/ 下，点「导入」一键导"})
         except Exception:  # noqa: BLE001
             pass
         return [dict(a, text=fk.scrub_digits(a["text"])) for a in out]

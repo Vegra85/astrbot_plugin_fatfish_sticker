@@ -2,7 +2,9 @@
 """收进库的另外两条路（sticker-03，批次 7）：冷启动导入、管理员「/表情包 收」。外加按来源整批禁用 / 解禁、导入的原图被清掉后补回来。
 
 导入（面板：op packs 列包、op import 导入；core/importer 是纯函数）：
-- 只读同一个 AstrBot 里表情包管理器装好的包（data/plugin_data/meme_manager/packs/<id>/），不下载、不调模型、不花钱。
+- 只读本插件数据目录里的 import_packs/<id>/（表情包管理器的包格式；v0.2.1 起不再去读它的目录 data/plugin_data/meme_manager/packs/：
+  插件市场规则是插件只读写自己的 data/plugin_data/<插件名>/，它也没有列包、读图的公开接口 —— 用户把包文件夹复制进来再导），
+  不下载、不调模型、不花钱。import_packs/ 开机时建好（空的），用户好找。
 - 第一次调（不带确认码）= 预览：看一遍包、在线程里分析每张图，按规矩分好 → 「会导入哪个包、能导几张、几张会被挡（像截图 / 照片 / 字太多、
   分类名或描述里有不收的词）、几张库里已经有了」+ 一个 60 秒有效的确认码（core/confirm）；带上确认码再调才真导（统一做法一.4）。
   预览时的分析结果跟确认码放在一起：执行时文件没变（相对路径 + 大小 + 修改时间）的不再分析。
@@ -22,7 +24,8 @@
   （别的群学的、只在别的群用过的：收了以后本群就能发）。回执按本群现在给不给它照实写（_serve_note）。
   审核：只有 AstrBot 管理员收的跳过「认好的图先审再发」和「待审满了先不认新的」；群主 / 群管理员收的照档位走（统一做法一.8）。
 按来源整批禁用 / 解禁（面板 op ban_source：src = import / take，可选 pack）：同样先预览、再带确认码执行；动态记录写一条汇总。
-补回（host 的后台循环）：导入的原图被清掉了（存的原图太多时），有空位就从原包里读回来（核 md5；包里没了 / 换了的这次运行不再试）。
+补回（host 的后台循环）：导入的原图被清掉了（存的原图太多时），有空位就从 import_packs/ 里的原包读回来（核 md5；包里没了 / 换了 /
+没复制过来的这次运行不再试）。
 日志、回执里只写身份和「群#xxxx」，不写名字、号码；包名、分类名过 fishkit.clip（长数字打掉）。
 """
 
@@ -59,9 +62,14 @@ class IntakeMod:
         self.codes = Confirm(clock=lambda: self.lib.now())  # 跟库同一个钟（单测换 lib.clock 就能拨时间）
         self.running = False  # 正在导入（同一时间只导一个包）
         self._refill_skip = set()  # 这次运行里从原包补不回来的
+        try:  # 找包的地方（本插件数据目录里的 import_packs/）先建好：用户知道往哪放
+            self.root().mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
 
     # ───────── 小工具 ─────────
     def root(self):
+        """找包的地方：本插件数据目录里的 import_packs/（只在本插件目录里）"""
         return IM.packs_root(self.host.data_dir)
 
     def rules(self):
@@ -95,7 +103,7 @@ class IntakeMod:
 
     # ───────── 导入 ─────────
     async def packs(self):
-        """表情包管理器装了哪些包 → [{"id", "name", "categories", "images"}]（名字过 show）"""
+        """import_packs/ 里放了哪些包 → [{"id", "name", "categories", "images"}]（名字过 show）"""
         rows = await asyncio.to_thread(IM.list_packs, self.root())
         return [dict(r, name=show(r.get("name")), show=show(r.get("id"))) for r in rows]
 
@@ -154,7 +162,7 @@ class IntakeMod:
         """面板「导入」：不带 code = 预览（回数和确认码）；带 code = 真导 → {"ok", "msg", "import": 数}"""
         pid = IM.safe_id(pack)
         if not pid:
-            return {"ok": False, "msg": "包的名字不对（只能是 packs 下面一层目录的名字）"}
+            return {"ok": False, "msg": f"包的名字不对（只能是 {IM.IMPORT_DIR} 下面一层目录的名字）"}
         if self.running:
             return {"ok": False, "msg": "正在导入另一个包：等它导完再点"}
         if not code:
@@ -281,7 +289,7 @@ class IntakeMod:
             if await self.host.store(eid, data):
                 done += 1
         if done:
-            logger.info(f"{TAG} 从表情包管理器的包里补回了 {done} 张导入的原图")
+            logger.info(f"{TAG} 从 {IM.IMPORT_DIR}/ 里的原包补回了 {done} 张导入的原图")
         return done
 
     async def refill_one(self, eid):

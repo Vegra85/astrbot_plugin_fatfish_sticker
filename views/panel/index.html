@@ -196,8 +196,9 @@
   <div class="pager"><button type="button" id="prev">上一页</button><span class="muted" id="pinfo"></span><button type="button" id="next">下一页</button></div>
 
   <h2>导入</h2>
-  <p class="info">从同一个 AstrBot 里「表情包管理器」（meme_manager）装好的包导入：分类名当名字、分类描述当意思，只读本地文件、不调模型、不花钱；
-  截图、照片、字太多的照样挡掉，库里有的跳过，一次最多 300 张。先预览，60 秒内点「确认」才真导。</p>
+  <p class="info">导入「表情包管理器」（meme_manager）格式的包：先把它的包文件夹（在 data/plugin_data/meme_manager/packs/ 下面）整个复制到
+  data/plugin_data/astrbot_plugin_fatfish_sticker/import_packs/ 下面（本插件只读写自己的数据目录，不去别的插件那里读）。分类名当名字、分类描述当意思，
+  不调模型、不花钱；截图、照片、字太多的照样挡掉，库里有的跳过，一次最多 300 张。先预览，60 秒内点「确认」才真导。</p>
   <div class="row"><button type="button" id="packs">看看有哪些包</button>
     <button type="button" id="ban-imported">导入的整批禁用</button><button type="button" id="unban-imported">导入的整批解禁</button></div>
   <div class="list" id="packlist"></div>
@@ -680,9 +681,9 @@
       $("packlist").innerHTML = rows.map(function (p) {
         return '<div class="item"><span><b>' + esc(p.name) + "</b>（" + esc(p.show) + '）</span><span class="t">' + esc(p.categories) + " 个分类、" +
           esc(p.images) + ' 张图</span><button type="button" data-pack="' + esc(p.id) + '">导入（先预览）</button></div>';
-      }).join("") || '<div class="empty">' + esc(d.msg || "没找到表情包管理器的包。") + "</div>";
+      }).join("") || '<div class="empty">' + esc(d.msg || "import_packs/ 里还没有包。") + "</div>";
       showErr("");
-    } catch (e) { showErr("读不到表情包管理器的包：" + msgOf(e)); }
+    } catch (e) { showErr("读不到 import_packs/ 里的包：" + msgOf(e)); }
   }
   function saveEdit(id, box) {
     var r = rowsById[id] || {}, out = { op: "edit", id: id }, n = 0;

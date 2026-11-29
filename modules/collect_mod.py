@@ -31,6 +31,8 @@
   他说的、人头里的他都清掉（lib.forget_person），人数按剩下的算；还没认、又不够格了的那张原图删掉；已经认好的照旧能发。
   「/表情包 可以记我」撤销（只撤自己说的；管理员配置的名单要管理员改）。群里的回执不带名字和号码。
 - 记用法时多记一列 bu：「之前」那几句各是谁说的（hid）—— 有人说别记我时，连他在别人用法里的话一起清掉。
+- 消息里的图给的是本机路径（v0.2.1）：只读本插件数据目录、系统临时目录、AstrBot 的数据目录（get_astrbot_data_path）里的
+  （local_ok，按真实路径算：链接指出去的不算）；指到别处的不读，日志说一次。
 """
 
 import asyncio
@@ -39,6 +41,7 @@ import contextlib
 import hashlib
 import os
 import re
+import tempfile
 import time
 from collections import defaultdict, deque
 
@@ -256,6 +259,33 @@ class CollectMod:
         self.host.state.mark()
         return True
 
+    def local_roots(self):
+        """消息里的本机图片只读这几个目录里的：本插件数据目录、系统临时目录、AstrBot 的数据目录（AstrBot 官方函数给的路径；
+        两版都有：4.29.4 | 4.30 core/utils/astrbot_path.py:39）。拿不到 AstrBot 的就只认前两个"""
+        roots = [str(self.host.data_dir), tempfile.gettempdir()]
+        try:
+            from astrbot.core.utils.astrbot_path import get_astrbot_data_path  # noqa: PLC0415
+
+            roots.append(str(get_astrbot_data_path()))
+        except Exception:  # noqa: BLE001
+            pass
+        return roots
+
+    def local_ok(self, path):
+        """这个本机文件在不在 local_roots 里（按真实路径算：软链接指出去的不算）"""
+        try:
+            real = os.path.normcase(os.path.realpath(path))
+        except (OSError, ValueError, TypeError):
+            return False
+        for r in self.local_roots():
+            try:
+                root = os.path.normcase(os.path.realpath(r))
+                if root and os.path.commonpath([real, root]) == root:
+                    return True
+            except (OSError, ValueError, TypeError):
+                continue
+        return False
+
     async def fetch(self, ref):
         """下载一张图 → bytes；拿不到 / 太大 / 没下完 → None（_create 和 ready 都走这里）"""
         ref = str(ref or "")
@@ -275,6 +305,10 @@ class CollectMod:
                 return data
             p = ref[7:] if ref.startswith("file://") else ref
             if p and os.path.isfile(p) and os.path.getsize(p) <= cap:
+                if not self.local_ok(p):
+                    self.host.warn_once("localpath", "有一张表情包给的是本机别的目录里的文件（不在 AstrBot 的数据目录、系统临时目录、"
+                                                     "本插件数据目录里）：不读，这张先不收", 3600)
+                    return None
                 with open(p, "rb") as f:
                     return f.read()
         except Exception as e:

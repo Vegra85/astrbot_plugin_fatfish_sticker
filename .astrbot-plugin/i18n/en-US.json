@@ -2,7 +2,7 @@
   "metadata": {
     "display_name": "FatFish · Sticker Savvy",
     "short_desc": "Learns stickers from how your group uses them and sends the right one, without spamming",
-    "desc": "The bot learns stickers the way your group uses them: a sticker counts only after several different people have posted it, and when the chat fits, the bot picks the right one and sends it as a native QQ sticker, never spammy. Screenshots, photos and text-heavy images are skipped. Works out of the box; just pick a cheap model that can see images. Freshly installed? Import the packs of Meme Manager (meme_manager) in one click. Works alongside the other FatFish plugins without stepping on them. QQ (aiocqhttp) only; the commands and replies are in Chinese."
+    "desc": "The bot learns stickers the way your group uses them: a sticker counts only after several different people have posted it, and when the chat fits, the bot picks the right one and sends it as a native QQ sticker, never spammy. Screenshots, photos and text-heavy images are skipped. Works out of the box; just pick a cheap model that can see images. Freshly installed? Copy a Meme Manager (meme_manager) pack folder into this plugin's import_packs/ folder and import it in one click. Works alongside the other FatFish plugins without stepping on them. QQ (aiocqhttp) only; the commands and replies are in Chinese."
   },
   "views": {
     "panel": {

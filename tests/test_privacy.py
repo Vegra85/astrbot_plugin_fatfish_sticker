@@ -2,7 +2,8 @@
 # -*- coding: utf-8 -*-
 """隐私打码（sticker-08 + 统一做法一.2）的单测：python tests/test_privacy.py [插件目录 默认上一层]
 不用装 AstrBot（main.py / modules/ 走 tests/astrbot_stub.py 的假包）；要 Pillow。号码都是编的 5 位以内的数，名字是编的。
-- 打码的盐九个插件共用（data/plugin_data/fatfish_common/），写不了退回本插件目录；库里数人头的盐不换
+- 打码的盐只存本插件自己的数据目录（v0.2.1，插件市场规则：插件只读写自己的 data/plugin_data/<插件名>/）；老的 fatfish_common/
+  不读、不删；写不了就只在内存里；代码里不往本插件目录外面算路径；插件跑一遍 plugin_data 下只有本插件的目录；库里数人头的盐不换
 - 发图的日志、动态记录、禁用记录、指令回复、面板接口、导出的包里：没有群号、QQ 号、操作者的名字
 - 老存档里写进去的「在 7001 发了」「（阿木）」「（10001）」读进来洗掉，再读一次不变
 - 插件目录里没有 6 位以上的连续数字（README 只有「反馈」一节能写作者定的公开反馈群号；图片除外）
@@ -66,28 +67,47 @@ def leaks(texts):
 
 
 # ═════════════════════════════════════════════════════════════════════════
-print("[1 打码的盐：九个插件共用一份，写不了退回自己的目录]")
+PNAME = "astrbot_plugin_fatfish_sticker"
+OLD_SALT = "ab" * 16  # 老版本九个插件共用的那份盐（plugin_data/fatfish_common/ 里；编的）
+print("[1 打码的盐：只存本插件自己的数据目录（插件市场规则），老的 fatfish_common/ 不读、不删]")
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp) / "plugin_data"
-    a = main.make_masker(root / "astrbot_plugin_fatfish_sticker")
+    old_dir = root / "fatfish_common"
+    old_dir.mkdir(parents=True)
+    (old_dir / "fishkit_mask_salt.txt").write_text(OLD_SALT, encoding="utf-8")
+    own_dir = root / PNAME
+    a = main.make_masker(own_dir)
+    salt = own_dir / "fishkit_mask_salt.txt"
+    check(salt.is_file() and not a.ephemeral and salt.read_text(encoding="utf-8").strip() != OLD_SALT,
+          "盐写在本插件自己的目录（plugin_data/astrbot_plugin_fatfish_sticker/）里，是新生成的（没读老的那份）", list(root.rglob("*")))
+    check((old_dir / "fishkit_mask_salt.txt").read_text(encoding="utf-8") == OLD_SALT and [p.name for p in old_dir.iterdir()] == ["fishkit_mask_salt.txt"],
+          "老的 fatfish_common/ 里那份盐：不读、不删、不改", list(old_dir.iterdir()))
+    check(sorted(p.name for p in root.iterdir()) == [PNAME, "fatfish_common"] and [p.name for p in own_dir.iterdir()] == ["fishkit_mask_salt.txt"],
+          "plugin_data 下只多了本插件自己的目录，里面只有盐（没往别处写）", list(root.rglob("*")))
+    check(not hasattr(main, "COMMON_DIR"), "main 里没有共用目录的常量了")
+    a2 = main.make_masker(own_dir)
+    check(a2.gid(G1) == a.gid(G1) and a2.uid(U1) == a.uid(U1) and a2.key("g", G1) == a.key("g", G1), "再建一次（重启）：读回同一份盐，编号不变")
     b = main.make_masker(root / "astrbot_plugin_fatfish_other")
-    salt = root / main.COMMON_DIR / "fishkit_mask_salt.txt"
-    check(salt.is_file() and not (root / "astrbot_plugin_fatfish_sticker" / salt.name).exists(), "盐写在 plugin_data/fatfish_common/ 里（不在本插件目录）", list(root.rglob("*")))
-    check(a.gid(G1) == b.gid(G1) and a.uid(U1) == b.uid(U1) and a.key("g", G1) == b.key("g", G1), "两个插件用同一个 shared_dir：同一个群、同一个人编号一样", (a.gid(G1), b.gid(G1)))
-    solo = fk.Masker.from_dir(Path(tmp) / "solo")
-    check(solo.key("g", G1) != a.key("g", G1), "不共用的那份盐：编号对不上（所以要共用）")
+    check(b.key("g", G1) != a.key("g", G1) and (root / "astrbot_plugin_fatfish_other" / "fishkit_mask_salt.txt").is_file(),
+          "别的插件各用各的盐：同一个群在各插件里编号不一样（只影响显示）", (a.gid(G1), b.gid(G1)))
+    check(fk.Masker(OLD_SALT).key("g", G1) != a.key("g", G1), "跟老的共用盐算出来的也不一样（升级以后面板、日志里的编号会变一次：CHANGELOG 升级须知写了）")
     check(a.gid(G1).startswith("群#") and G1 not in a.gid(G1) and not fk.find_raw_ids(a.gid(G1) + a.uid(U1)), "「群#xxxx」「人#xxxx」里没有原号码", (a.gid(G1), a.uid(U1)))
     ro = Path(tmp) / "ro" / "plugin_data"
     ro.mkdir(parents=True)
-    (ro / main.COMMON_DIR).write_text("这里是个文件，建不了目录", encoding="utf-8")
-    c1 = main.make_masker(ro / "astrbot_plugin_fatfish_sticker")
-    c2 = main.make_masker(ro / "astrbot_plugin_fatfish_sticker")
-    own = ro / "astrbot_plugin_fatfish_sticker" / "fishkit_mask_salt.txt"
-    check(own.is_file() and not c1.ephemeral and c1.gid(G1) == c2.gid(G1), "shared_dir 写不了：退回本插件自己的目录（盐落盘，重启编号不变）", list((ro).rglob("*")))
+    (ro / PNAME).write_text("这里是个文件，建不了目录", encoding="utf-8")
+    c1 = main.make_masker(ro / PNAME)
+    check(c1.ephemeral and c1.gid(G1).startswith("群#") and [p.name for p in ro.iterdir()] == [PNAME],
+          "本插件目录写不了：只在内存里（重启后编号会变），不往别的目录退", list(ro.rglob("*")))
+
+print("\n[1b 代码里不往本插件目录外面算路径（插件市场规则）]")
+SRC = [D / "main.py"] + sorted((D / "core").glob("*.py")) + sorted((D / "modules").glob("*.py"))
+OUT_PAT = re.compile(r"data_dir\)?\.parent|shared_dir|[\"']fatfish_common[\"']|[\"']meme_manager[\"']\s*,\s*[\"']packs[\"']|cmd_config.json")
+out_hits = [(p.name, i) for p in SRC for i, ln in enumerate(p.read_text(encoding="utf-8").splitlines(), 1) if OUT_PAT.search(ln)]
+check(SRC and not out_hits, f"main.py、core/、modules/（{len(SRC)} 个文件）里没有 data_dir.parent、shared_dir、共用目录名、别的插件的数据目录、AstrBot 的 cmd_config.json", out_hits[:5])
 
 print("\n[2 库里数人头的盐不换]")
 lib = Library()
-check(lib.hid(U1) == hashlib.sha1((lib.salt + U1).encode("utf-8")).hexdigest()[:12], "lib.hid 还是库自己的盐 + sha1 前 12 位（换成共用盐的话，已有的人头会整体换一套编号）")
+check(lib.hid(U1) == hashlib.sha1((lib.salt + U1).encode("utf-8")).hexdigest()[:12], "lib.hid 还是库自己的盐 + sha1 前 12 位（不跟打码用的盐混：换了的话已有的人头会整体换一套编号；v0.2.1 打码的盐挪了地方，人头不受影响）")
 d0 = lib.dump()
 lib2 = Library()
 lib2.load(json.loads(json.dumps(d0)))
@@ -226,6 +246,9 @@ async def plugin_part(tmp):
     check(e2 in "".join(names), "那张图照样导出去了")
     await pl.terminate()
     check(not any(getattr(f, "name", "") == "fishkit_scrub" for f in stub.LOGGER.filters), "terminate：兜底过滤摘掉（热重载不会越装越多）")
+    pd = Path(tmp) / "plugin_data"
+    check(sorted(p.name for p in pd.iterdir()) == [PNAME] and (pd / PNAME / "fishkit_mask_salt.txt").is_file(),
+          "插件跑了一遍（开机、发图、指令、面板、导出、关）：plugin_data 下只有本插件自己的目录（盐也在里面）", [p.name for p in pd.iterdir()])
 
 
 with tempfile.TemporaryDirectory() as tmp:

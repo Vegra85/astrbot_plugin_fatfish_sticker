@@ -49,6 +49,7 @@ from astrbot.api import logger
 from .. import fishkit as fk
 from ..core import checkup as C
 from ..core import export as X
+from ..core import importer as IM
 from ..core import lib as LIB
 from ..core import yields as Y
 from ..core.confirm import Confirm
@@ -753,8 +754,7 @@ class PanelMod:
         it = self.host.intake
         if op == "packs":
             rows = await it.packs()
-            msg = (f"表情包管理器装了 {len(rows)} 个包" if rows else
-                   "没找到表情包管理器的包（没装它，或者它的数据不在 data/plugin_data/meme_manager/packs/ 下面）")
+            msg = f"{IM.IMPORT_DIR}/ 里放了 {len(rows)} 个包" if rows else IM.HOW
             return {"status": "ok", "data": {"msg": msg, "packs": rows}}
         code = str(body.get("code") or "")
         if op == "import":

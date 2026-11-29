@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
-"""冷启动导入（sticker-03）：读同一个 AstrBot 里「表情包管理器」（meme_manager）装好的包。纯函数：不依赖 AstrBot、不下载、不调模型。
+"""冷启动导入（sticker-03）：读「表情包管理器」（meme_manager）格式的包。纯函数：不依赖 AstrBot、不下载、不调模型。
 
-它的包在 data/plugin_data/meme_manager/packs/<包 id>/（照它 config.py 的 PACKS_DIR、backend/packs/storage.py 读的那几样；
-只读它的数据文件，不 import、不执行它的代码）：
+v0.2.1 起只读本插件自己数据目录里的 import_packs/<包 id>/（packs_root）：插件市场规则是插件只读写自己的 data/plugin_data/<插件名>/，
+表情包管理器也没有给别的插件列包、读图的公开接口，所以不再去读它的目录 —— 用户把它的包文件夹整个复制进 import_packs/ 再导。
+包的格式照它 config.py 的 PACKS_DIR、backend/packs/storage.py 读的那几样（只读数据文件，不 import、不执行它的代码）：
   manifest.json      name、categories {分类: {description}}
   memes_data.json    分类 → 描述（它面板里改过的描述存在这，比 manifest 新：两边都有时用它；它填的「请添加描述」当没写）
   memes/<分类>/<图>  图（只看这一层）
 规矩：
 - 路径：包 id 只能是一层目录名（不能空、不能是 . / ..、不带 / \\ : 和控制字符）；包目录、memes、分类目录、每张图都要
-  解析（跟着链接走到底）以后还落在 packs 目录 / 这个包里面 —— 指到外面的链接一律不认（算在 outside 里）；
+  解析（跟着链接走到底）以后还落在 import_packs 目录 / 这个包里面 —— 指到外面的链接一律不认（算在 outside 里）；
 - 一次最多 LIMIT 张（以前从这个包导过的那几张不算数：导完再点一次接着导剩下的）；单张超过 MAX_BYTES 的不收；
   扩展名不是图片的不看；读进来以后还要 imgfeat 认得出是图（文件头 + Pillow 打得开），不然不收；
 - 分类名当名字、描述当意思（都过 inject.clean_quote：去掉方括号、我们的段头和标记，长数字换成 #；截短），
@@ -26,8 +27,11 @@ from . import imgfeat
 from .inject import clean_quote
 from .rules import judge_entry, judge_feat
 
-PACKS = ("meme_manager", "packs")  # plugin_data 下面：表情包管理器装包的地方
-FROM = "meme_manager"
+IMPORT_DIR = "import_packs"  # 本插件数据目录下面：用户把要导入的包（表情包管理器的包文件夹）复制到这里
+FROM = "meme_manager"  # 包的格式（写进 e["imported"]["from"]）
+WHERE = "data/plugin_data/astrbot_plugin_fatfish_sticker/import_packs/"  # 给用户看的：包往哪放（AstrBot 目录下面的相对路径）
+HOW = (f"{IMPORT_DIR}/ 里还没有包：把表情包管理器的包文件夹（在 data/plugin_data/meme_manager/packs/ 下面）整个复制到 {WHERE} 下面，"
+       "再点一次（本插件只读写自己的数据目录，不去别的插件那里读）")
 SRC = "import"  # 词条的 src
 LIMIT = 300  # 一次最多导几张
 MAX_BYTES = imgfeat.MAX_BYTES  # 单张最大（6MB）
@@ -41,8 +45,8 @@ COUNT_MAX = 5000  # 面板列包：一个包最多数到几张
 
 
 def packs_root(data_dir):
-    """本插件的数据目录（data/plugin_data/<本插件>）→ 表情包管理器装包的地方 data/plugin_data/meme_manager/packs"""
-    return Path(data_dir).parent.joinpath(*PACKS)
+    """本插件的数据目录（data/plugin_data/<本插件>）→ 找包的地方 data/plugin_data/<本插件>/import_packs（只在本插件目录里）"""
+    return Path(data_dir) / IMPORT_DIR
 
 
 def inside(p, root):
@@ -137,7 +141,7 @@ def _cat_dirs(pdir):
 
 
 def list_packs(root, limit=LIST_MAX, count_max=COUNT_MAX):
-    """表情包管理器装了哪些包 → [{"id", "name", "categories": 几个分类, "images": 几张图（数到 count_max 为止）}]；没装 → []"""
+    """import_packs 里放了哪些包 → [{"id", "name", "categories": 几个分类, "images": 几张图（数到 count_max 为止）}]；没有 → []"""
     root = Path(root)
     try:
         if not root.is_dir():
@@ -178,11 +182,11 @@ def scan(root, pack_id, limit=LIMIT, max_bytes=MAX_BYTES, skip_rels=()):
     out = {"ok": False, "why": "", "pack": pid, "name": "", "found": 0, "files": [],
            "skipped": {"outside": 0, "big": 0, "done": 0, "over": 0}}
     if not pid:
-        out["why"] = "包的名字不对（只能是 packs 下面一层目录的名字）"
+        out["why"] = "包的名字不对（只能是 import_packs 下面一层目录的名字）"
         return out
     pdir = pack_dir(root, pid)
     if pdir is None:
-        out["why"] = "没找到这个包（表情包管理器装的包在 data/plugin_data/meme_manager/packs/ 下面）"
+        out["why"] = f"没找到这个包（要导入的包放在本插件数据目录的 {IMPORT_DIR}/ 下面）"
         return out
     out["name"] = pack_name(pdir)
     descs = descriptions(pdir)

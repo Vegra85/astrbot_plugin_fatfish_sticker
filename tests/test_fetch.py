@@ -3,6 +3,7 @@
 """下载表情包要读完整（sticker-01）的单测：python tests/test_fetch.py [插件目录 默认上一层]
 不用装 AstrBot（modules/collect_mod 走 tests/astrbot_stub.py 的假包）、不连网：响应是假的（分块慢慢给、半路断流、比 Content-Length 少）。
 要 Pillow（fakeimg 画图）。
+v0.2.1：消息里给的本机路径只读本插件数据目录、系统临时目录、AstrBot 的数据目录里的（指到别处的不读，日志说一次；软链接按真实路径算）。
 """
 
 import asyncio
@@ -139,7 +140,27 @@ async def main(tmp):
     check(got == IMG, "base64:// 照旧")
     p = Path(tmp) / "local.png"
     p.write_bytes(IMG)
-    check(await col.fetch(str(p)) == IMG and await col.fetch("file://" + str(p)) == IMG, "本地文件（带不带 file://）照旧")
+    check(await col.fetch(str(p)) == IMG and await col.fetch("file://" + str(p)) == IMG, "本地文件（带不带 file://）照旧（单测的临时目录在系统临时目录里）")
+    roots = col.local_roots()
+    check(str(pl.data_dir) in roots and tempfile.gettempdir() in roots, "本机图片只认这几个目录：本插件数据目录、系统临时目录（还有 AstrBot 的数据目录，拿得到时）", roots)
+    away = Path(tmp) / "elsewhere"
+    away.mkdir()
+    (away / "x.png").write_bytes(IMG)
+    col.local_roots = lambda: [str(pl.data_dir)]  # 假装 away 不在允许的目录里（单测的临时目录本来就在系统临时目录下面）
+    stub.LOGGER.clear()
+    got_out = [await col.fetch(str(away / "x.png")), await col.fetch("file://" + str(away / "x.png"))]
+    warn_out = [t for lv, t in stub.LOGGER.lines if lv == "WARNING" and "本机别的目录" in t]
+    check(got_out == [None, None] and len(warn_out) == 1, "本机路径指到这几个目录外面：不读，日志说一次（一小时内不重复）", (got_out, stub.LOGGER.lines[-3:]))
+    own = pl.data_dir / "tmp" / "own.png"
+    own.write_bytes(IMG)
+    check(await col.fetch(str(own)) == IMG, "本插件数据目录里的照读")
+    link = pl.data_dir / "tmp" / "link.png"
+    try:
+        link.symlink_to(away / "x.png")
+        check(await col.fetch(str(link)) is None, "数据目录里的软链接指到外面：按真实路径算，不读")
+    except (OSError, NotImplementedError):
+        print("  [没测] 这台机器建不了软链接（Windows 没开开发者模式）")
+    del col.local_roots
     col.opener = opener_of(Resp(PIECES, boom_at=1), Resp(PIECES))
     check(await col.fetch("http://x/d.png") == IMG, "http：走读完整 + 重试（_create 和 ready 都调这一个）")
     stub.LOGGER.clear()

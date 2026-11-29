@@ -42,6 +42,8 @@ AstrBot 开着「会话隔离」（群里 unified_msg_origin 是「发送者_群
   I 面板接口：状态（带缩略图）、体检（doctor：看图模型、send_streaming 包装、报错识别按版本）、花费（spend：认图 1 次、有 token）、
     禁用 / 解禁、导出成表情包管理器的包（一张一个分类 / 按意思归类，两种都过照 meme_manager 5.5 规则自写的校验）、面板页认得出、没登录读不到
   J 重启以后库还在（认过的不再认、发过几次还在）；日志里没有本插件的 Traceback
+  J2 只读写自己的数据目录（v0.2.1，插件市场规则）：跑完以后 plugin_data 下比 AstrBot 起来之前多出来的只有本插件的目录和测试小插件的目录
+    （老的九个插件共用的 fatfish_common/ 不建），盐和 import_packs/ 都在本插件目录里
   K 隐私守护（最后一条固定，统一做法一.2）：本插件的日志行、面板 state / doctor / spend 的 JSON（带 full=1 的那次除外）、导出的 zip、
     指令回复里，测试用的群号、QQ 号、名字、群名一个都没有；4.30 的对话事件日志（conversation_events）里我们那段候选也没有号码
 对时间敏感的等待乘 E2E_SLOW（统一做法五.2；默认 1，CI 设 2）；找 astrbot 命令先找 python 旁边的，再找 PATH。
@@ -651,7 +653,16 @@ class FakeStreamer(Star):
 """
 
 
+ADDED = set()  # 测试装的小插件（它们自己的 plugin_data 目录不算本插件建的）
+
+
+def pdata_names():
+    pd = ROOT / "data" / "plugin_data"
+    return sorted(p.name for p in pd.iterdir()) if pd.is_dir() else []
+
+
 def add_plugin(name, code):
+    ADDED.add(name)
     p = ROOT / "data" / "plugins" / name
     p.mkdir(parents=True, exist_ok=True)
     (p / "metadata.yaml").write_text(f"name: {name}\ndisplay_name: {name}\ndesc: e2e 测试用\nversion: v0.0.1\nauthor: e2e\nrepo: https://example.invalid/e2e\n", encoding="utf-8")
@@ -814,6 +825,7 @@ async def main():
         env[k] = "http://127.0.0.1:9"  # 不连外网：AstrBot 自己要去拿的东西都走一个没人听的代理；本机的假服务直连
     env["NO_PROXY"] = env["no_proxy"] = "127.0.0.1,localhost"
     log = open(ROOT / "astrbot_stdout.log", "w", encoding="utf-8")
+    pdata_before = set(pdata_names())  # AstrBot 起来之前 plugin_data 下已经有的（astrbot init 建的）
     proc = subprocess.Popen([ASTRBOT, "run"], cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
     token = jwt.encode({"username": "astrbot", "exp": int(time.time()) + 3600}, SECRET, algorithm="HS256")
     hdr = {"Authorization": f"Bearer {token}"}
@@ -1239,6 +1251,15 @@ async def main():
         await qq2.say(G1, AZHEN, sticker="moyu.png", q="f1")
         await asyncio.sleep(W(2))
         check(len(vision_calls) == n_v and (await find("摸鱼猫", "ok"))["people"] == 4, "重启以后又有人发：认得出（4 个人），不再认", len(vision_calls) - n_v)
+
+        # ═════════ J2 只读写自己的数据目录 ═════════
+        print("\n[J2 只读写本插件自己的数据目录（插件市场规则）]")
+        now = pdata_names()
+        new = [n for n in now if n not in pdata_before and n != PNAME and n not in ADDED and n not in SIBLINGS]
+        check(PNAME in now and not new and "fatfish_common" not in now,
+              f"plugin_data 下除了本插件自己的目录，没有被它建出来的别的目录或文件（AstrBot 起来之前就有的：{sorted(pdata_before)}）", (now, new))
+        check((pdata / "fishkit_mask_salt.txt").is_file() and (pdata / "import_packs").is_dir(), "打码的盐、导入的包都在本插件目录里（import_packs/ 开机建好）",
+              sorted(p.name for p in pdata.iterdir()))
 
         # ═════════ K 隐私守护（最后一条固定）═════════
         print("\n[K 隐私守护：本插件的日志行、面板接口、导出的 zip、指令回复里没有测试用的号码、名字、群名]")

@@ -1,8 +1,8 @@
 name: astrbot_plugin_fatfish_sticker
 display_name: 鱼力max · 表情包懂你
-desc: 机器人跟着群友学表情包：好几个人都发过的才认，回话时按聊天挑对的那张，发成 QQ 小表情、不刷屏，截图、照片、字多的不收。装上就能用，只建议选一个便宜的看图模型；刚装上也能一键导入表情包管理器的包。和鱼力max 其他插件一起装会自动分工让路。
+desc: 机器人跟着群友学表情包：好几个人都发过的才认，回话时按聊天挑对的那张，发成 QQ 小表情、不刷屏，截图、照片、字多的不收。装上就能用，只建议选一个便宜的看图模型；刚装上也能导入表情包管理器的包（把包文件夹复制到本插件目录，一键导）。和鱼力max 其他插件一起装会自动分工让路。
 short_desc: 跟着群友学表情包，聊到哪发哪张、不刷屏
-version: v0.2.0
+version: v0.2.1
 author: Vegra85
 repo: https://github.com/Vegra85/astrbot_plugin_fatfish_sticker
 license: MIT

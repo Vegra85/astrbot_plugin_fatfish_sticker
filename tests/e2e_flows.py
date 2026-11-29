@@ -11,7 +11,8 @@
   P4 别记我（sticker-C7）：阿木发「/表情包 别记我」→ 库里他的用法清掉、人数重算；之后他发的表情包、说的话都不记（认图提示里没有）；
      「/表情包 可以记我」撤销
   P5 收（sticker-03）：一个人发的图（不够格）→ 普通群友回复它发「/表情包 收」被拒；QQ 群管理员发 → 不用凑人数，认一次（扣一次名额）
-  P6 冷启动导入（sticker-03）：plugin_data/meme_manager/packs/<id>/ 里放一个假包 → 面板先预览（不动库、给确认码）、带码才导；
+  P6 冷启动导入（sticker-03）：本插件数据目录的 import_packs/<id>/ 里放一个假包（v0.2.1：不再去读 plugin_data/meme_manager/packs/，
+     那里另放一个包、面板列不出来）→ 面板先预览（不动库、给确认码）、带码才导；
      截图那张被规则挡下；导入的能发，候选行写「这个群里还没人发过（导入的）」；不调看图模型
   P7 导出（sticker-23 / 18）：默认一张一个分类；mode=group 按意思归类（导入的「开心」几张归成一类），分类数远少于张数；
      两种都过照 meme_manager 5.5 规则自写的校验（tests/mm_rules.py，不执行它的代码）
@@ -132,9 +133,17 @@ def make_images(img):
     (img / "big.gif").write_bytes(big_gif())
 
 
+MM_ONLY = "mmonly"  # 只放在表情包管理器自己目录里的包（本插件不该去读）
+
+
 def make_pack(root):
-    """表情包管理器装好的包（照它的 packs/<id>/manifest.json + memes/<分类>/<图>）：开心 6 张、生气 4 张，开心里混一张聊天截图"""
-    d = root / "data" / "plugin_data" / "meme_manager" / "packs" / PACK
+    """表情包管理器格式的包（照它的 packs/<id>/manifest.json + memes/<分类>/<图>），用户复制进本插件数据目录的 import_packs/：
+    开心 6 张、生气 4 张，开心里混一张聊天截图。另在表情包管理器自己的目录（plugin_data/meme_manager/packs/）放一个 MM_ONLY 包：
+    本插件只读写自己的目录（插件市场规则），面板列不出它"""
+    d = root / "data" / "plugin_data" / B.PNAME / "import_packs" / PACK
+    mm = root / "data" / "plugin_data" / "meme_manager" / "packs" / MM_ONLY / "memes" / "开心"
+    mm.mkdir(parents=True, exist_ok=True)
+    (mm / "q1.png").write_bytes(FI.sticker_png(99, bg=(90, 90, 200)))
     files = {}
     for cat, seeds in (("开心", range(101, 107)), ("生气", range(111, 115))):
         (d / "memes" / cat).mkdir(parents=True, exist_ok=True)
@@ -301,7 +310,10 @@ async def flow(run):
         print("\n[P6 冷启动导入（sticker-03）：面板先预览、带确认码才导；截图被挡；导入的能发、候选行照实写]")
         d = await run.action({"op": "packs"})
         packs = ((d.get("data") or {}).get("packs") or [])
-        check(any(p.get("id") == PACK for p in packs), "面板「导入」能列出表情包管理器的包", d)
+        check(any(p.get("id") == PACK for p in packs), "面板「导入」能列出 import_packs/ 里的包（表情包管理器的包格式）", d)
+        check(not any(p.get("id") == MM_ONLY for p in packs), "表情包管理器自己目录里的包：不去读（列不出来）", packs)
+        d = await run.action({"op": "import", "pack": MM_ONLY})
+        check(d.get("status") == "error" and "import_packs/" in str(d.get("message") or ""), "拿它目录里的包名来导：没找到、说清楚往 import_packs/ 放", d)
         ok0 = ((await run.state()).get("counts") or {}).get("ok")
         n_v = len(V)
         d = await run.action({"op": "import", "pack": PACK})
@@ -318,6 +330,8 @@ async def flow(run):
         imp = [r for r in st.get("list", []) if r.get("origin") == "import"]
         check(len(imp) == 10 and all(r["state"] == "ok" for r in imp) and len(V) == n_v, "导入的 10 张都能发（没调看图模型）", [(r["name"], r["state"]) for r in imp])
         check("截图" in "".join(pre.get("why") or []), "截图那张被规则挡下（像截图）", pre.get("why"))
+        mm_files = sorted(str(p.relative_to(run.root)) for p in (run.root / "data" / "plugin_data" / "meme_manager").rglob("*") if p.is_file())
+        check(len(mm_files) == 1 and mm_files[0].endswith("q1.png"), "表情包管理器的目录一个文件都没多（本插件不往它那里写）", mm_files)
         rows, req = await turn(G3, AZHEN, "今天好开心")
         check("「开心」" in req and "这个群里还没人发过（导入的）" in req and "导入的包里写的意思「表示很开心」" in req,
               "导入的能给：候选行写「这个群里还没人发过（导入的）」，意思写成「导入的包里写的意思「…」」（当数据）", req[-500:])

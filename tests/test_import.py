@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -93,8 +94,9 @@ def try_link(src, dst, is_dir=False):
 print("[1 core/importer：读包、路径防穿越、上限]")
 with tempfile.TemporaryDirectory() as td:
     td = Path(td)
-    root = td / "plugin_data" / "meme_manager" / "packs"
-    check(IM.packs_root(td / "plugin_data" / "astrbot_plugin_fatfish_sticker") == root, "本插件的数据目录 → 同一个 AstrBot 里 data/plugin_data/meme_manager/packs")
+    root = td / "plugin_data" / "astrbot_plugin_fatfish_sticker" / "import_packs"
+    check(IM.packs_root(td / "plugin_data" / "astrbot_plugin_fatfish_sticker") == root and IM.IMPORT_DIR == "import_packs",
+          "本插件的数据目录 → 它里面的 import_packs（v0.2.1：不再去读 data/plugin_data/meme_manager/packs，插件只读写自己的目录）")
     make_pack(root, "p1", {"开心": [I.sticker_png(1), I.sticker_png(2)], "无语": [I.sticker_png(3)], "空的": []},
               descs={"开心": "开心的时候发", "无语": "请添加描述"}, memes_data={"开心": "请添加描述", "无语": "无语、服了", "多出来的": "x"})
     ds = IM.descriptions(root / "p1")
@@ -204,7 +206,19 @@ async def part_plugin(tmp):
     pl.lib.clock = clock
     lib = pl.lib
     root = pl.intake.root()
-    check(root == Path(tmp) / "plugin_data" / "meme_manager" / "packs", "插件里找包的地方：data/plugin_data/meme_manager/packs", root)
+    pd = Path(tmp) / "plugin_data"
+    check(root == pd / "astrbot_plugin_fatfish_sticker" / "import_packs" and root.is_dir() and pl.data_dir in root.parents,
+          "插件里找包的地方：本插件数据目录里的 import_packs（开机就建好、空的；在本插件目录里面）", root)
+    mm = pd / "meme_manager" / "packs"
+    make_pack(mm, "outside", {"开心": [I.sticker_png(31)]}, descs={"开心": "开心的时候"})
+    none = await pl.panel.action({"op": "packs"})
+    check(none["status"] == "ok" and none["data"]["packs"] == [] and "import_packs/" in none["data"]["msg"]
+          and "复制" in none["data"]["msg"] and "meme_manager/packs" in none["data"]["msg"],
+          "表情包管理器自己目录里的包：不去读（列不出来）；回执说清楚把包文件夹复制到 import_packs/", none["data"])
+    nope = await pl.panel.action({"op": "import", "pack": "outside"})
+    check(nope["status"] == "error" and "import_packs/" in nope["message"] and not lib.source_ids("import"),
+          "拿它目录里的包名来导：没找到（不出本插件目录），一张都没导", nope)
+    shutil.rmtree(pd / "meme_manager")
     imgs = {"摸鱼": [I.sticker_png(11), I.sticker_png(12)], "开心": [I.sticker_png(13)], "截图合集": [I.screenshot(7)],
             "引流广告": [I.sticker_png(14)], "其他": [I.sticker_png(15), I.screenshot(8)]}
     make_pack(root, "fun", imgs, descs={"摸鱼": "上班摸鱼、不想干活", "开心": "开心的时候", "截图合集": "截图",
