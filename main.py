@@ -39,7 +39,7 @@ QQ 群主 / 群管理员只让本群不发；不写编号 = 回复的那张 / �
 数据目录 fishkit_mask_salt.txt（v0.2.1 起，插件市场规则：插件只读写自己的 data/plugin_data/<插件名>/），同一个群在各插件里编号不一样；
 写不了就只在内存里），日志另装 fishkit 的兜底过滤（5 位以上的数字换成 [号]）。
 只读写本插件的数据目录（v0.2.1）：不碰 data/plugin_data/ 下别的目录（老的 fatfish_common/ 不读、不删）、别的插件的目录和配置文件、
-AstrBot 的 data/config；兄弟插件的东西走它的公开方法（看图懂梗的 stickers、认 AI 的 is_bot）。导入的包要用户先复制进本插件的 import_packs/；
+AstrBot 的 data/config；兄弟插件的东西走它的公开方法（看图懂梗的 sticker_entry、认 AI 的 is_bot）。导入的包要用户先复制进本插件的 import_packs/；
 消息里带的本机图片只读 AstrBot 的数据目录、系统临时目录、本插件数据目录里的（modules/collect_mod.local_ok）。
 存档（统一做法一.5）：
   library.json  库。分块编码、在线程里写、脏了攒 5 秒写一次、关插件时马上写一次（都照旧）；写盘换成 fishkit 的原子写
@@ -71,6 +71,16 @@ AstrBot 的 data/config；兄弟插件的东西走它的公开方法（看图懂
   不用浏览器存储、不引外网资源。面板接口（state / doctor / spend / action / export）只在 find_spec("astrbot.api.web") 找得到时注册（_register_web）。
   面板管理：改词条（名字 / 图上的字 / 意思 / 一般用来，改过的字段重新认和看图懂梗复用时都保留）、清掉人改的、搜索（q）、按来源 / 子状态筛、
   批量禁用 / 解禁、把握不够的批量重认（先预览、再用 60 秒确认码执行，做完记一条打码的审计）。「把握不够」和「原图没存着」分开显示（state_of 不变）。
+v0.3.0（统一做法十）：体检分四级（要处理 / 建议 / 提示 / 正常，fishkit 1.2.0 的 check_* 出话术）；面板换成九个插件共用的外壳
+  （views/panel/fishkit_panel.js：一句话状态、两三个数、「最近学到的」，表情包库、最近几轮照旧是自己的页签）；配置最外层的「显示全部分组」
+  换成「还要调别的」下拉框、「开启」收进高级项、价格三项不在配置页显示；新加给别的插件用的 sticker_entry（看图懂梗认表情包前先问这里），
+  读看图懂梗也改走它的 sticker_entry。每个钩子、指令的说明（docstring）只留一句给人看的话（AstrBot 插件详情页会原样显示），开发备注写成注释。
+v0.3.0（统一做法十一，fishkit 1.3.0）：
+  去哪改：体检、日志、指令回复、面板里写的位置一律用 fishkit 的位置表（where / CK.WHERE → fk.where_text），不再自己抄一份；
+  体检每一项带「去改」（doctor 接口出去前 fk.check_attach），群里的「/表情包 体检」多列 2 条提示、最后一行写面板在哪；
+  面板改配置（action op=set_conf / conf_ack，fk.ConfEdit：只认 CONF_PANEL 白名单，按 schema 校验，save_config 不重载插件）；
+  「这一阵」（fk.Holds，存在 state.json 的 holds 一节，到点自己恢复）：某个群 / 所有群 / 私聊「先别发表情包」（serve_mod 给候选、
+  放图之前拦）、某个群 / 所有群「先别学新的」（collect_mod 记用法之前、「/表情包 收」拦）；选群下拉用 fk.SeenGroups（见过的群，重启不空）。
 这个文件只注册钩子、读配置、存档；逻辑在 modules/（AstrBot 这一层）和 core/（不依赖 AstrBot）。
 """
 
@@ -88,6 +98,8 @@ from astrbot.api.provider import LLMResponse, ProviderRequest
 from astrbot.api.star import Context, Star, StarTools
 
 from . import fishkit as fk
+from .core import checkup as CK
+from .core import entry as E
 from .core import imgfeat
 from .core import yields as Y
 from .core.conf import Sub, as_list, in_lists, num, truthy
@@ -98,12 +110,30 @@ from .modules.collect_mod import CollectMod
 from .modules.doctor_mod import DoctorMod
 from .modules.intake_mod import IntakeMod
 from .modules.learn_mod import LearnMod
-from .modules.panel_mod import PanelMod
+from .modules.panel_mod import HOLD_KINDS, PanelMod, astrbot_version
 from .modules.serve_mod import ServeMod
 
 PLUGIN_NAME = "astrbot_plugin_fatfish_sticker"
-VERSION = "0.2.1"  # 不带 v（显示时前面加 v）；跟 metadata.yaml 的 version、CHANGELOG 第一节一样（契约检查、tests/test_docs.py 对）
+VERSION = "0.3.0"  # 不带 v（显示时前面加 v）；跟 metadata.yaml 的 version、CHANGELOG 第一节一样（契约检查、tests/test_docs.py 对）
 TAG = "[表情包懂你]"
+DISPLAY = "鱼力max · 表情包懂你"
+# 去哪改（统一做法十一.1）：体检、README「常见问题」那张表里的位置用 fishkit 1.3.0 的位置表（core/checkup 不 import fishkit：这里挂上）
+CK.WHERE = lambda ref, schema=None, astrbot="": fk.where_text(ref, schema=schema, plugin=PLUGIN_NAME, name=DISPLAY, astrbot=astrbot)
+# 面板能就地改的配置（统一做法十一.3，Mario 12-01）：选模型、体检 error / warn 指着的单个开关、每日上限这类数字（带范围，跟代码里夹的一样）。
+# fishkit ConfEdit 按 schema 校验，改完 save_config()（两版都不重载插件）。号码 / 群号名单、AstrBot 自己的设置、价格（藏着的）不在这改；
+# 本插件没有「默认关、打开就多调模型」的开关（只有认图调模型，它的量由「每天最多认几张」管）
+CONF_PANEL = {
+    "learn.vision_provider_id": {},  # 看图用哪个模型（select_provider）
+    "learn.daily": {"min": 0, "max": 500},  # 每天最多认几张（learn_mod / lib 夹 0～500）
+    "serve.rate_max": {"min": 0, "max": 50},  # 每个群一段时间里最多发几张（serve_mod.conf 夹 0～50）
+    "basic.enabled": {},  # 体检「插件的「开启」关着」（建议）
+    "serve.streaming": {},  # 体检「「流式输出」开着」：「开着流式输出时也发」关着（要处理）
+    "serve.qq_sticker": {},  # 体检「语音回复 / 文本转图像 / 长回复转合并转发开着」（建议）
+    "learn.use_seememe": {},  # 体检「装了看图懂梗、没用它认过的」（建议：打开是省钱）
+    "serve.yield_images": {},  # 体检「装了 xx」：选了「两张都发」（建议）
+    "serve.plugin_turns": {},  # 体检「装了群聊增强」：它接管的回复一张都不配（建议；只是那几轮也列候选，不多调模型）
+}
+# 「这一阵」的两种（HOLD_KINDS，在 modules/panel_mod）：nosend 先别发表情包、nolearn 先别学新的 —— 只做收紧的，到点自己恢复
 LISTEN_PRIORITY = sys.maxsize - 30
 REQ_PRIORITY = -sys.maxsize + 50
 RESP_PRIORITY = 1_000_000
@@ -220,7 +250,7 @@ def open_library(lib, writer, path, clock=None, loader=None):
     how = str(how or "")
     if how == "unreadable":
         writer.readonly = True
-        return how, "存档读不了（多半被杀毒 / 同步盘 / 备份软件占着）：这次运行不写盘，占用解除后重启插件"
+        return how, "存档读不了（多半被杀毒 / 同步盘 / 备份软件占着）：这次运行不写盘，占用解除后重载插件（插件卡片底部的刷新图标）"
     if how == "broken":
         return how, "存档坏了、备份也读不了：从空的开始（坏的那份改名成 .broken 留着）"
     if data is None:
@@ -256,6 +286,26 @@ def open_library(lib, writer, path, clock=None, loader=None):
 def dash_dates(s):
     """备份文件名里的「年月日」写成「年-月-日」：给人看的话里不出现 5 位以上的连续数字（隐私检查按这个认号码）"""
     return re.sub(r"(?<!\d)(\d{4})(\d{2})(\d{2})(?!\d)", r"\1-\2-\3", str(s or ""))
+
+
+def _group_name(event):
+    """这条群消息带的群名（AstrBot 的 message_obj.group.group_name；aiocqhttp 多半没有）→ 字 / ''"""
+    try:
+        return str(getattr(getattr(getattr(event, "message_obj", None), "group", None), "group_name", "") or "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _ww(where, what):
+    """「所有群先别发表情包」「群#k3fa 先别发表情包」：编号（字母数字结尾）后面空一格（跟 fishkit Holds 的写法一样）"""
+    w, t = str(where or ""), str(what or "")
+    return (w + " " + t) if w and w[-1:].isascii() else (w + t)
+
+
+def _to(t):
+    """「到 21:00」/「到明天 08:00」"""
+    t = str(t or "")
+    return "到" + (" " if t[:1].isascii() else "") + t
 
 
 class FatfishSticker(Star):
@@ -318,6 +368,11 @@ class FatfishSticker(Star):
         self.bans = BanMod(self)
         self.intake = IntakeMod(self)  # 批次 7：导入表情包管理器的包、「/表情包 收」、按来源整批禁用、补回导入的原图
         self.doctor = DoctorMod(self)  # 批次 8：体检、「/表情包 试」
+        # 「这一阵」（v0.3.0，统一做法十一.4）：面板设的临时设置存在 state.json 的 holds 一节（fishkit Holds：到点懒失效，重启照算）；
+        # 见过的群存在 seen_groups 一节（选群下拉，重启不空；原号只在本插件的数据目录里）；面板改过的配置记在 panel_conf 一节
+        self.holds = fk.Holds(self.state, kinds=HOLD_KINDS, clock=self.clock, on_change=self._hold_log)
+        self.seen = fk.SeenGroups(self.state, self.masker)
+        self._conf = None  # fk.ConfEdit（面板改配置）：要 _conf_schema.json，用的时候再建
         self.panel = PanelMod(self)
         self._tasks = set()
         self._warned = {}
@@ -343,7 +398,7 @@ class FatfishSticker(Star):
         self._ensure_loop()
         c = self.lib.counts()
         logger.info(
-            f"{TAG} v{VERSION} 已启用" + ("" if self.on() else "（总开关关着）")
+            f"{TAG} v{VERSION} 已启用" + ("" if self.on() else f"（「开启 {DISPLAY}」关着：{self.where('plugin:basic.enabled')}）")
             + f"：库里能发的 {fk.fmt_count(c['ok'])} 张、一共跟踪 {fk.fmt_count(c['total'])} 张；"
             + f"{self.lib.min_people} 个人用过才认、每天最多认 {self.lib.daily} 张（按{self.clock.label()}分天）"
         )
@@ -386,6 +441,89 @@ class FatfishSticker(Star):
     def serve_on(self, gid):
         """这个群给不给候选、发不发（批次 7）：basic.groups 和 serve.groups 两边都过（空的那边不限；都填了取交集）"""
         return in_lists(gid, self.conf_list("basic", "groups"), self.conf_list("serve", "groups"))
+
+    # ───────── 去哪改、面板在哪（统一做法十一.1：一律用 fishkit 的位置表，不自己写死 WebUI 的叫法）─────────
+    def astrbot_ver(self):
+        """这一版 AstrBot 的版本号（位置表只写这一版的点法）；读不到 → ''（两版都写）"""
+        try:
+            return astrbot_version()
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def where(self, ref):
+        """ref（plugin:组.键 / astrbot:键 / card:reload …）→ 去哪改那一句；日志、指令回复、面板里手写的位置都用它。出错 → ''"""
+        try:
+            return fk.where_text(ref, schema=self.doctor.load_schema(), plugin=PLUGIN_NAME, name=DISPLAY, astrbot=self.astrbot_ver())
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def panel_at(self):
+        """面板在哪：「WebUI 左侧「扩展功能」→「表情包懂你面板」」（指令回复、群里的体检最后一行用）"""
+        return fk.panel_where(DISPLAY, plugin=PLUGIN_NAME)["text"]
+
+    # ───────── 面板改配置（统一做法十一.3）─────────
+    def confedit(self):
+        """面板改本插件配置（fk.ConfEdit：只认 CONF_PANEL 里的键，按 schema 校验，save_config 不重载插件，记下面板改过的）"""
+        if self._conf is None:
+            self._conf = fk.ConfEdit(self.config, self.doctor.load_schema(), CONF_PANEL, store=self.state, context=self.context,
+                                     on_change=self._conf_log)
+        return self._conf
+
+    def _conf_log(self, r):
+        """面板改了配置：记一行审计（哪一项、原来 → 现在；长数字打码）+「最近动静」一笔；体检缓存作废；库的名额马上按新的算"""
+        text = fk.scrub_digits(f"面板里改了配置「{r.get('label')}」：{r.get('old_text')} → {r.get('new_text')}（save_config，不用重载插件）")
+        logger.info(f"{TAG} {text}")
+        self.lib.note("conf", text)
+        self.save()
+        self.doctor.cache.clear()
+        self._configure_lib()
+
+    # ───────── 「这一阵」（统一做法十一.4：面板设的临时设置，到点自己恢复，只做收紧的）─────────
+    def hold_key(self, gid=""):
+        """群 → Holds 的群键（masker.key：12 个字母，存档里不放原号；跟 SeenGroups 给面板的 ref 一样）；私聊 →「p」"""
+        return self.masker.key("g", str(gid)) if gid else "p"
+
+    def hold_why(self, kind, gid="", now=None):
+        """这个群（gid 空 = 私聊）现在有没有这一种临时设置 → 拦截原因（「面板设了先别发表情包（到 16:00）」）/ ''。
+        群里顺带认「所有群」（*）；私聊只认「私聊」（p）：「所有群」不管私聊"""
+        try:
+            if gid:
+                return self.holds.why(kind, self.hold_key(gid), now=now)
+            return self.holds.why(kind, "p", star=False, now=now)
+        except Exception:  # noqa: BLE001  读不出：当没有（从轻，跟以前一样）
+            return ""
+
+    def holds_text(self, event=None, now=None):
+        """看状态的指令第一行下面那句（十一.6）：「临时 1 条：所有群 先别发表情包（到 21:00）」；没有 → ''。
+        群里只说「所有群」和本群的；私聊里 AstrBot 管理员看全部，别人只看「私聊」那条（统一做法一.2：群里不点别的群）"""
+        rows = self.holds.rows(now)
+        if event is not None:
+            gid = fk.group_id_of(event)
+            if gid:
+                rows = [r for r in rows if r.get("gk") in ("*", self.hold_key(gid))]
+            elif not fk.is_astrbot_admin(event, self.context):
+                rows = [r for r in rows if r.get("gk") == "p"]
+        if not rows:
+            return ""
+        bits = [f"{_ww(r.get('where'), r.get('what'))}（{_to(r.get('until_text'))}）" for r in rows[:3]]
+        return f"临时 {len(rows)} 条：" + "；".join(bits) + ("……" if len(rows) > 3 else "")
+
+    def _hold_log(self, event, h):
+        """「这一阵」设 / 撤 / 到点恢复：一行日志 +「最近动静」一笔（只有「所有群」「私聊」和群#编号，没有原号）；体检缓存作废"""
+        what, till = _ww(h.get("where"), h.get("what")), _to(h.get("until_text"))
+        if event == "add":
+            text = f"面板设了「{what}」，{till} 自己恢复（面板「这一阵」里能撤销）"
+        elif event == "undo":
+            text = f"面板撤销了「{what}」（原来{till}）"
+        else:
+            text = f"面板设的「{what}」到点了，恢复（原来{till}）"
+        try:
+            logger.info(f"{TAG} {text}")
+            self.lib.note("hold", text)
+            self.save()
+            self.doctor.cache.clear()
+        except Exception as e:  # noqa: BLE001  记日志出错不影响设 / 撤
+            self.warn_once("hold_log", f"「这一阵」记日志出错：{e!r}"[:200], 600)
 
     def _configure_lib(self):
         self.lib.configure(
@@ -650,6 +788,7 @@ class FatfishSticker(Star):
             await asyncio.sleep(1)
             try:
                 self._configure_lib()
+                self.holds.sweep()  # 「这一阵」到点的：清掉、记一笔「到点了，恢复」（读的时候本来就按到点时间算）
                 if self.lib.save_due(SAVE_DELAY):
                     await self._flush()
                 await self.save_state()
@@ -688,7 +827,14 @@ class FatfishSticker(Star):
     # ───────── 钩子（每个都兜住：出错只记日志，不让异常冒到 AstrBot 主流程）─────────
     @filter.event_message_type(filter.EventMessageType.GROUP_MESSAGE, priority=LISTEN_PRIORITY)
     async def on_group(self, event: AstrMessageEvent):
+        """记下群里真人发的表情包（不拦消息、不回话）。"""
         self.heard_t = time.time()  # 体检「QQ 连没连上」：最近收到过群消息
+        try:  # 见过的群（面板「这一阵」的选群下拉，重启不空）：原号、群名只存本插件数据目录的 state.json
+            gid = fk.group_id_of(event)
+            if gid and fk.notice_of(event) is None:
+                self.seen.saw(gid, _group_name(event))
+        except Exception:  # noqa: BLE001
+            pass
         try:
             self._configure_lib()
             await self.collect.on_group(event)
@@ -697,6 +843,7 @@ class FatfishSticker(Star):
 
     # 批次 6（sticker-C2）：等待调模型 —— 这一轮是不是别的插件（request_llm）/ 定时任务 / run_turn 唤醒发起的，只记、不拦
     async def on_waiting(self, event: AstrMessageEvent):
+        """记下这一轮是不是别的插件或定时任务让模型回话（不拦）。"""
         try:
             if not await fk.hook_allows(self.context, event, PLUGIN_NAME):
                 return
@@ -709,6 +856,7 @@ class FatfishSticker(Star):
 
     # 复查（sticker-04 / 4.30）：等待调模型的第二个钩子 —— 这一轮会走流式就现在给 send_streaming 包一层（排在最后：包在最外面）
     async def on_waiting_stream(self, event: AstrMessageEvent):
+        """开着流式输出的那一轮，提前装好「字里的标记边发边去掉、说完补一张」那一层。"""
         try:
             if not await fk.hook_allows(self.context, event, PLUGIN_NAME):
                 return
@@ -722,6 +870,7 @@ class FatfishSticker(Star):
     # 4.29.4：WebUI「会话管理」里按会话关掉本插件只挡消息 handler，下面这些钩子照样来 → 先问 hook_allows（4.30 直接放行）
     @filter.on_llm_request(priority=REQ_PRIORITY)
     async def on_llm_req(self, event: AstrMessageEvent, req: ProviderRequest):
+        """回话前按最近的聊天挑几张表情包，只告诉模型这一轮。"""
         try:
             if not await fk.hook_allows(self.context, event, PLUGIN_NAME):
                 return
@@ -731,6 +880,7 @@ class FatfishSticker(Star):
 
     @filter.on_llm_response(priority=RESP_PRIORITY)
     async def on_llm_resp(self, event: AstrMessageEvent, resp: LLMResponse):
+        """认出模型回复里写的「[表情包:编号]」。"""
         try:
             if not await fk.hook_allows(self.context, event, PLUGIN_NAME):
                 return
@@ -740,6 +890,7 @@ class FatfishSticker(Star):
 
     @filter.on_decorating_result(priority=DECO_PRIORITY)
     async def on_decorate(self, event: AstrMessageEvent):
+        """发出去之前把标记换成那张表情包。"""
         try:
             if not await fk.hook_allows(self.context, event, PLUGIN_NAME):
                 return
@@ -750,6 +901,7 @@ class FatfishSticker(Star):
     # 批次 4（sticker-11）：模型用 send_message_to_user 发话 —— 两版都有这两个钩子，钩子拿到的 dict 就是随后执行用的那一个
     @filter.on_using_llm_tool(priority=SEND_TOOL_PRIORITY)
     async def on_tool_use(self, event: AstrMessageEvent, tool, tool_args):
+        """模型用工具发消息时，去掉字里的表情包标记。"""
         try:
             if not await fk.hook_allows(self.context, event, PLUGIN_NAME):
                 return
@@ -759,6 +911,7 @@ class FatfishSticker(Star):
 
     @filter.on_llm_tool_respond(priority=SEND_TOOL_PRIORITY)
     async def on_tool_result(self, event: AstrMessageEvent, tool, tool_args, tool_result):
+        """模型这一轮用工具发过图，就不再另外配表情包。"""
         try:
             if not await fk.hook_allows(self.context, event, PLUGIN_NAME):
                 return
@@ -768,6 +921,7 @@ class FatfishSticker(Star):
 
     # 复查（sticker-C1 / 4.30）：这一轮开始时记下对话记录里已经有哪几条（4.30 一轮里可能有好几条 assistant：都要擦）
     async def on_agent_start(self, event: AstrMessageEvent, run_context):
+        """记下这一轮开始时对话记录里已经有哪几条。"""
         try:
             if not await fk.hook_allows(self.context, event, PLUGIN_NAME):
                 return
@@ -781,6 +935,7 @@ class FatfishSticker(Star):
     # 批次 4（sticker-C1）：AstrBot 存这一轮之前，本轮新加的 assistant 里的标记擦掉（两版都有 on_agent_done）
     @filter.on_agent_done(priority=AGENT_END_PRIORITY)
     async def on_agent_end(self, event: AstrMessageEvent, run_context, response):
+        """存对话记录之前，擦掉这一轮回复里的表情包标记。"""
         try:
             if not await fk.hook_allows(self.context, event, PLUGIN_NAME):
                 return
@@ -790,6 +945,7 @@ class FatfishSticker(Star):
 
     # 批次 5（sticker-02）：回复里有字的那一轮，字发出去以后单独补那一张（发送前那一步记进事件的；流式那一轮不来，在包装里补）
     async def on_sent(self, event: AstrMessageEvent):
+        """有字的那一轮，字发完再单独补那一张表情包。"""
         try:
             if not await fk.hook_allows(self.context, event, PLUGIN_NAME):
                 return
@@ -802,12 +958,14 @@ class FatfishSticker(Star):
 
     # 批次 5（一.6）：有插件加载 / 卸载 → 让路表重新算（只认装了并启用的）
     async def on_peer_loaded(self, metadata=None):
+        """别的插件装上时，重新认一遍装了哪些同类插件。"""
         try:
             self.refresh_yields()
         except Exception:
             pass
 
     async def on_peer_unloaded(self, metadata=None):
+        """别的插件卸掉时，重新认一遍装了哪些同类插件。"""
         try:
             self.refresh_yields()
         except Exception:
@@ -820,6 +978,7 @@ class FatfishSticker(Star):
 
     # 批次 8（三.1）：平台加载完（AstrBot 开机时插件比模型、平台先加载）→ 过 20 秒（等协议端连上）再体检一次，日志只写问题行
     async def on_platform_ready(self):
+        """QQ 平台加载好以后再体检一次（只把要处理的、建议写进日志）。"""
         try:
             self.doctor.platform_loaded()
         except Exception:
@@ -831,12 +990,13 @@ class FatfishSticker(Star):
     # ───────── 指令 ─────────
     @filter.command_group("表情包")
     def sticker_cmd(self):
-        """表情包懂你：统计 | 体检 | 试 <一句话> | 禁 [编号] [撤回] | 解禁 [编号] | 收（回复一张图） | 待审 | 通过 <编号> | 不收 <编号> | 别记我 | 可以记我"""
+        """表情包懂你的指令：统计、体检、试、禁、解禁、收、待审、通过、不收、别记我、可以记我。"""
         pass
 
     @sticker_cmd.command("统计")
     async def cmd_stats(self, event: AstrMessageEvent):
-        """库里有多少能发的、今天认了几张、机器人发了几张（第一行带体检汇总）"""
+        """看库里有多少能发的、今天认了几张、机器人发了几张。"""
+        # 第一行带体检汇总（fishkit.check_status_line：「体检：正常」/「体检：有 1 件事要处理（发 /表情包 体检 看）」）
         try:
             head = await self.doctor.summary_line(event)
         except Exception:
@@ -850,7 +1010,8 @@ class FatfishSticker(Star):
     # 批次 8（sticker-10）：体检 / 试 —— 身份在 modules/doctor_mod 里判（AstrBot 管理员哪里都行；群主、群管理员只在本群）
     @sticker_cmd.command("体检")
     async def cmd_doctor(self, event: AstrMessageEvent):
-        """只读体检：哪里没配好、为什么不发（不调模型、不改设置）。AstrBot 管理员、群主、群管理员能看；同一个群 30 秒内只回一次"""
+        """只读体检：哪里没配好、为什么不发（群主、群管理员和 AstrBot 管理员能看）。"""
+        # 不调模型、不改设置；同一个群 30 秒内只回一次（这次不回就把事件停掉：_quiet）
         text = await self._cmd(self.doctor.cmd(event), "doctor", "体检")
         if text:
             yield event.plain_result(text)
@@ -859,7 +1020,8 @@ class FatfishSticker(Star):
 
     @sticker_cmd.command("试")
     async def cmd_try(self, event: AstrMessageEvent, text: str = ""):
-        """/表情包 试 <一句话>：这句话会给哪几张、别的为什么没给（按本群现在的冷却、限频、范围；不调模型、不发图）"""
+        """发「/表情包 试 一句话」：看这句话会挑哪几张、别的为什么没挑（不调模型、不发图）。"""
+        # 按本群现在的冷却、限频、范围算（serve.explain）；权限同体检
         reply = await self._cmd(self.doctor.try_cmd(event, text), "try", "试")
         if reply:
             yield event.plain_result(reply)
@@ -880,13 +1042,14 @@ class FatfishSticker(Star):
     # 批次 5（sticker-07）：不挂框架级的 ADMIN —— 身份在 modules/ban_mod 里判（AstrBot 管理员全局；群主 / 群管理员只管本群）
     @sticker_cmd.command("禁")
     async def cmd_ban(self, event: AstrMessageEvent, no: str = "", more: str = ""):
-        """不再发某一张：/表情包 禁 [编号]（不写编号 = 你回复的那张，或本群最近发的一张；后面加「撤回」顺便撤回机器人那条）。
-        AstrBot 管理员：所有群都不发；群主、群管理员：只让本群不发"""
+        """不再发某一张：回复那张或写编号，后面加「撤回」顺便撤回机器人那条。"""
+        # 不写编号 = 你回复的那张，或本群最近发的一张；AstrBot 管理员：所有群都不发；群主、群管理员：只让本群不发
         yield event.plain_result(await self._ban_cmd(event, True, no, more))
 
     @sticker_cmd.command("解禁")
     async def cmd_unban(self, event: AstrMessageEvent, no: str = "", more: str = ""):
-        """解禁：/表情包 解禁 [编号]（群主、群管理员解的是本群的「不发」）"""
+        """把禁了的那张解禁。"""
+        # /表情包 解禁 [编号]：群主、群管理员解的是本群的「不发」
         yield event.plain_result(await self._ban_cmd(event, False, no, more))
 
     async def _ban_cmd(self, event, on, *args):
@@ -899,35 +1062,38 @@ class FatfishSticker(Star):
     # 批次 7（sticker-03）：收一张 —— 身份在 modules/intake_mod 里判（AstrBot 管理员、QQ 群主 / 群管理员；名片冒充的不算）
     @sticker_cmd.command("收")
     async def cmd_take(self, event: AstrMessageEvent):
-        """收一张进库：回复那张图发「/表情包 收」（或者跟图一起发）。不用凑人数，照样扣认图的名额、过两道过滤。
-        AstrBot 管理员、群主、群管理员能用；私聊里只认 AstrBot 管理员"""
+        """回复一张图发它（或者跟图一起发），直接收进表情包库。"""
+        # 不用凑人数，照样扣认图的名额、过两道过滤；AstrBot 管理员、群主、群管理员能用，私聊里只认 AstrBot 管理员
         yield event.plain_result(await self._cmd(self.intake.take(event), "收", "收表情包"))
 
     # 批次 7（sticker-C5）：先审后发 —— 先只给 AstrBot 管理员
     @sticker_cmd.command("待审")
     async def cmd_pending(self, event: AstrMessageEvent):
-        """待审的表情包（最多列 10 张）：AstrBot 管理员看"""
+        """列出等着审的表情包（AstrBot 管理员）。"""
+        # 最多列 10 张；只有打开了「认好的图先审再发」才会有
         yield event.plain_result(await self._cmd(self.learn.pending_cmd(event), "pending", "列待审"))
 
     @sticker_cmd.command("通过")
     async def cmd_pass(self, event: AstrMessageEvent, no: str = ""):
-        """待审的这张能发了：/表情包 通过 <编号>（AstrBot 管理员）"""
+        """待审的这张能发了（AstrBot 管理员）。"""
         yield event.plain_result(await self._cmd(self.learn.review_cmd(event, no, True), "pass", "审核"))
 
     @sticker_cmd.command("不收")
     async def cmd_decline(self, event: AstrMessageEvent, no: str = ""):
-        """待审的这张不收：/表情包 不收 <编号>（AstrBot 管理员；原图删掉）"""
+        """待审的这张不收（AstrBot 管理员）。"""
+        # 原图先进回收站（trash/），24 小时内在面板点「重新认」能找回来
         yield event.plain_result(await self._cmd(self.learn.review_cmd(event, no, False), "decline", "审核"))
 
     # 批次 7（sticker-C7）：谁都能用，只管自己（按 QQ 给的发送者号算，名单里只存加盐的哈希）
     @sticker_cmd.command("别记我")
     async def cmd_optout(self, event: AstrMessageEvent):
-        """以后不记你发的表情包和说的话，库里你以前的用法也清掉（只管你自己）"""
+        """以后不记你发的表情包和说的话，你以前的用法也清掉（只管你自己）。"""
         yield event.plain_result(await self._cmd(self.collect.opt_out_cmd(event, True), "optout", "别记我"))
 
     @sticker_cmd.command("可以记我")
     async def cmd_optin(self, event: AstrMessageEvent):
-        """撤销「别记我」：以后照常记（以前清掉的不会回来）"""
+        """撤销「别记我」，以后照常记。"""
+        # 以前清掉的不会回来
         yield event.plain_result(await self._cmd(self.collect.opt_out_cmd(event, False), "optin", "可以记我"))
 
     async def _cmd(self, coro, key, what):
@@ -953,9 +1119,43 @@ class FatfishSticker(Star):
         n = int(e.get("no") or 0)
         head = (f"#{n}" if n else "这一张") + (f"「{name}」" if show_name and name else "")
         tail = "" if show_name else "（这张不是本群的，名字不在群里显示）"
-        return f"（系统提示）{head}" + ("禁用了：以后不给模型看、不发。" if on else "解禁了。") + tail
+        return f"（系统提示）{head}" + ("禁用了：所有群都不发、不给模型看。" if on else "解禁了（所有群都不发的那一条撤了）。") + tail
 
-    # ───────── 面板（AstrBot WebUI → 插件 → 打开页面）─────────
+    # ───────── 给别的插件用的接口（统一做法一.6：公开、不抛异常、出错返回保守值；签名写在 docs/详细说明.md「给别的插件用的接口」）─────────
+    STICKER_FIELDS = ("name", "text", "scene", "meme", "meaning", "usage", "you", "trap")
+
+    def sticker_entry(self, key):
+        """库里认好的那张（把握够的）→ 词条的拷贝 {name, text, scene, meme, meaning, usage, you, trap（有的才给，都是字）,
+        conf（把握 0～100）}。key：凭据（「f:」+ QQ 给的文件名 / 商城表情 id，「m:」+ 图片内容的 md5），也可以给一组（list / tuple：
+        按顺序第一个认好的，最多看 10 个）。没有、把握不够、判了不收、还在待审、本插件关着、出错 → None（不抛异常）。"""
+        # 统一做法十.7：签名、返回照看图懂梗的 sticker_entry 写（两边认过的表情包双向共用）。兄弟插件「看图懂梗」认表情包之前先问这里，
+        # 认到了就不另外调看图模型；库的内部结构（lib.items / learned 的字段）以后可能改，别直接读。被禁用的照样给（禁的是「不发」，意思没错）
+        try:
+            if not self.on():
+                return None
+            keys = [key] if isinstance(key, str) else list(key or ())[:10]
+            for k in keys:
+                if not isinstance(k, str) or not k:
+                    continue
+                eid = self.lib.by_key(k)
+                e = self.lib.get(eid) if eid else None
+                if not e or e.get("reject") or self.lib.is_pending(e):
+                    continue
+                L = e.get("learned")
+                if not isinstance(L, dict) or not E.usable(L):
+                    continue
+                out = {f: str(L.get(f)) for f in self.STICKER_FIELDS
+                       if isinstance(L.get(f), (str, int, float)) and not isinstance(L.get(f), bool) and str(L.get(f))}
+                try:
+                    out["conf"] = max(0, min(100, int(L.get("conf") or 0)))
+                except (TypeError, ValueError):
+                    out["conf"] = 0
+                return out
+        except Exception:  # noqa: BLE001  给别人用的口子：一律不往外抛
+            return None
+        return None
+
+    # ───────── 面板（WebUI 左侧「扩展功能」→「表情包懂你面板」）─────────
     def _register_web(self):
         try:
             if importlib.util.find_spec("astrbot.api.web") is None:  # 4.29 以后才有：老版本就不开面板
@@ -967,7 +1167,8 @@ class FatfishSticker(Star):
         self.context.register_web_api(f"/{PLUGIN_NAME}/spend", self.panel.web_spend, ["GET"], "表情包懂你：花费（认图调了几次、token）")
         self.context.register_web_api(
             f"/{PLUGIN_NAME}/action", self.panel.web_action, ["POST"],
-            "表情包懂你：禁用 / 解禁 / 重新认 / 改词条 / 审核 / 导入 / 批量禁用、重认（先预览再确认）/ 显示完整号码"
+            "表情包懂你：禁用 / 解禁 / 重新认 / 改词条 / 审核 / 导入 / 批量禁用、重认（先预览再确认）/ 显示完整号码 / "
+            "改白名单里的配置 / 这一阵（先别发、先别学，到点自己恢复）"
         )
         self.context.register_web_api(f"/{PLUGIN_NAME}/export", self.panel.web_export, ["GET"], "表情包懂你：导出成表情包管理器的包")
         self.web_ok = True

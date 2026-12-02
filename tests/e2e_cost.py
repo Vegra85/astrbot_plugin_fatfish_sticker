@@ -7,7 +7,8 @@ AstrBot 全局开着「流式输出」（QQ 上按「实时分段回复」）；
   K1 名额只剩 1、3 张同时够格（learn.daily = 1）：只调 1 次看图模型，另外两张排着（sticker-12：先占名额再调）
   K2 开着流式的那一轮：照常给候选；标记被切在两块之间也一个字不漏；说完最后单独补一张
   K3 serve.streaming 关掉（面板保存 → 热重载）：体检那一项变成错误、面板顶上有醒目提示；流式那一轮不给候选，模型硬写的严格标记照样擦掉
-  K4 假看图模型一直回 500（learn.daily = 20）：失败不扣名额、账本照记失败；连续 5 次以后熔断，再够格的不调、排着；体检报「认图在熔断」
+  K4 假看图模型一直回 500（learn.daily = 20）：失败不扣名额、账本照记失败；连续 5 次以后先停一会儿（以前叫「熔断」），再够格的不调、排着；
+     体检报「认图连续失败，先停一会儿」（建议）
   K5 重启 AstrBot：今天的次数、失败数、熔断到几点都还在（state.json）
   K6 模型好了：面板上点「重新认」（管理员亲手点的，不看熔断）→ 认成了、熔断解除；名额只扣了认成的那几次（失败的都退了）
   K7 存档（一.5）：library.json 每天在 backups/ 下有一份 .bak；故意写坏 library.json 再重启 → 坏的改名成 .broken 留着、从备份恢复，体检也报出来
@@ -156,7 +157,10 @@ async def flow(run):
         check(await run.set_config({"serve": {"streaming": False}}), "保存了，插件热重载完了")
         it = await doctor()
         st_item = it.get("astr.streaming") or {}
-        check(st_item.get("status") == "error" and "关着" in str(st_item.get("now")), "体检：开着流式、「开着流式输出时也发」关着 → 错误（这一轮不发图）", st_item)
+        check(st_item.get("status") == "error" and "关着" in str(st_item.get("now")), "体检：开着流式、「开着流式输出时也发」关着 → 要处理（这一轮不发图）", st_item)
+        dd = await run.get("doctor", {"force": "1"})
+        check(str(dd.get("headline") or "").startswith("有 ") and "件事要处理" in str(dd.get("headline")),
+              "doctor 接口的一句话状态（面板最上面那句）：「有 N 件事要处理：……」", dd.get("headline"))
         alerts = (await run.state()).get("alerts") or []
         check(any(a.get("id") == "stream" for a in alerts), "面板顶上有「开着流式输出，这个插件现在不发图」的醒目提示", alerts)
         rows, req = await turn(G3, LAOWANG, "上班好累 想摸鱼")
@@ -187,7 +191,8 @@ async def flow(run):
                 await asyncio.sleep(0.5)
         row = await spend_row()
         today = row.get("today") or {}
-        check(brk and today.get("fail", 0) >= 5 and "熔断中" in str(row.get("fail_text")), "连续失败 5 次：熔断了（花费页写着「熔断中」）",
+        check(brk and today.get("fail", 0) >= 5 and "连续失败，先停到" in str(row.get("fail_text")) and row.get("paused"),
+              "连续失败 5 次：先停一会儿（花费里写着「连续失败，先停到 hh:mm」，面板外壳读 paused）",
               (today, row.get("breaker"), row.get("fail_text")))
         check(today.get("calls") == 1, "失败的那几次不算调用次数（账本退回了，只剩成功的那 1 次）", today)
         n_http = len(V)
@@ -198,7 +203,9 @@ async def flow(run):
         waits = {r.get("id") for r in (await run.state("wait")).get("list", [])}
         check(len(V) == n_http and len(waits) >= 1, "熔断中又有一张够格：不调看图模型，排着", (len(V) - n_http, len(waits)))
         it = await doctor()
-        check((it.get("cost.learn") or {}).get("status") == "warn" and "熔断" in str((it.get("cost.learn") or {}).get("title")), "体检：认图在熔断（警告）", it.get("cost.learn"))
+        check((it.get("cost.learn") or {}).get("status") == "warn" and "连续失败" in str((it.get("cost.learn") or {}).get("title"))
+              and ((it.get("cost.learn") or {}).get("faq") or {}).get("q", "").startswith("装了没反应"),
+              "体检：认图连续失败，先停一会儿（建议，带常见问题）", it.get("cost.learn"))
         st = await run.state()
         f6 = next((r for r in (await run.state("wait")).get("list", []) if r.get("people") == 2), None)
 
@@ -213,7 +220,7 @@ async def flow(run):
         check(t2.get("calls") == 1 and t2.get("fail", 0) == today.get("fail") and abs(float(until2) - float(brk)) < 2 and until2 > time.time(),
               "重启以后：今天认了几次、失败几次、熔断到几点都还在", (today, t2, brk, until2))
         it = await doctor()
-        check((it.get("cost.learn") or {}).get("status") == "warn", "重启以后体检照样报「认图在熔断」", it.get("cost.learn"))
+        check((it.get("cost.learn") or {}).get("status") == "warn", "重启以后体检照样报「认图连续失败，先停一会儿」", it.get("cost.learn"))
 
         # ═════════ K6 面板重新认 → 解除熔断 ═════════
         print("\n[K6 模型好了：面板上点「重新认」（不看熔断）→ 认成了、熔断解除；名额只扣了认成的]")
@@ -262,7 +269,7 @@ async def flow(run):
         check(await run.set_config({"learn": {"vision_provider_id": ""}}), "看图模型留空（对话模型不能看图），插件热重载完了")
         it = await doctor()
         mv = it.get("model.vision") or {}
-        check(mv.get("status") == "error" and "没有能看图的模型" in str(mv.get("title")), "体检：没有能看图的模型 → 错误（列出勾了图像能力的模型）", mv)
+        check(mv.get("status") == "error" and "没有能看图的模型" in str(mv.get("title")), "体检：没有能看图的模型 → 要处理（列出勾了图像能力的模型）", mv)
         alerts = (await run.state()).get("alerts") or []
         check(any(a.get("id") == "vision" for a in alerts), "面板顶上有「没有能看图的模型」的醒目提示", alerts)
         rows, txt = await run.command(qq, G1, AZHEN, "/表情包 体检")

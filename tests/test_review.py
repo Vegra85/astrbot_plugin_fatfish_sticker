@@ -222,14 +222,12 @@ async def part_skip(tmp):
     pl.lib.add_import(eid, ["m:" + "c" * 32], {"md5": "c" * 32, "dh": ""}, learned("开心", "开心的时候", 60), f"{eid}.png", {"pack": "p1", "rel": "memes/开心/0.png"})
     check(pl.lib.usable(pl.lib.get(eid)) and pl.learn.review_why(pl.lib.get(eid), pl.lib.get(eid)["learned"]) == "", "导入的：不进待审、直接能发")
 
-    class Dict:
-        def get(self, k):
-            return {"deep": {"name": "狗头", "meaning": "开玩笑别当真", "scene": "一只狗", "conf": 90}} if k.startswith("f:") else None
+    class SeeMeme:  # 假的看图懂梗：v0.3.0 起只认它的公开方法 sticker_entry（统一做法十.7）
+        def sticker_entry(self, key):
+            keys = [key] if isinstance(key, str) else list(key)
+            return {"name": "狗头", "meaning": "开玩笑别当真", "scene": "一只狗", "conf": 90} if any(k.startswith("f:") for k in keys) else None
 
-        def usable(self, x):
-            return True
-
-    pl.context.stars[SEEMEME] = SimpleNamespace(name=SEEMEME, activated=True, star_cls=SimpleNamespace(stickers=Dict()))
+    pl.context.stars[SEEMEME] = SimpleNamespace(name=SEEMEME, activated=True, star_cls=SeeMeme())
     e = due_one(pl, 40)
     n0 = len(pl.context.llm_calls)
     msg = await pl.learn.learn(e)

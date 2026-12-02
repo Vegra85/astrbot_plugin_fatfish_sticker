@@ -177,7 +177,7 @@ async def part_failures(tmp):
     pl, clock = make(tmp / "f1", {"learn": {"daily": 5, "vision_provider_id": "vis"}}, ctx)
     a, b, c, d = (due(pl, 20 + i) for i in range(4))
     # 批次 3（sticker-13）起：超时、429 这种暂时的不加这张的失败次数（fails），说不清的错（RuntimeError）照旧加一次
-    for eid, reply, want, nf in ((a, boom, "调看图模型没成（看日志）", 1), (b, slow, "看图超时", 0), (c, (lambda call: err), "看图模型报错了", 0)):
+    for eid, reply, want, nf in ((a, boom, "调看图模型没成（看日志：WebUI 左侧「数据与日志」→「日志」）", 1), (b, slow, "看图超时", 0), (c, (lambda call: err), "看图模型报错了", 0)):
         ctx.reply = reply
         got = await pl.learn.learn(eid)
         e = pl.lib.get(eid)
@@ -313,7 +313,7 @@ async def part_manual(tmp):
     check(pl.learn.retry() == 0 and pl.learn.left() == 0, "retry 也不踢")
     r = await pl.learn.learn(e, admin=True)
     # 复查（铁律 3 / 统一做法一.3）：「填 0 = 不调看图模型」是这一路的开关 —— 面板上单张点的「重新认」也不调（跟批量重认同一句）
-    check(r == LM.MANUAL_OFF and not ctx.llm_calls and pl.ledger.used(LM.FEATURE_MANUAL, now=clock.t) == 0,
+    check(r.startswith(LM.MANUAL_OFF) and "「学表情包」→「每天最多认几张（调看图模型的）」" in r and not ctx.llm_calls and pl.ledger.used(LM.FEATURE_MANUAL, now=clock.t) == 0,
           "面板上手点的也不调（填 0 = 不调看图模型；跟批量重认同一句）", r)
     got = await pl.panel.action({"op": "redo", "id": e})
     check(got["status"] == "ok" and "填的 0" in got["data"]["msg"] and not ctx.llm_calls and pl.lib.get(e).get("want"),

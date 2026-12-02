@@ -4,7 +4,8 @@
 端到端测试：真的 AstrBot（4.29.4）+ 这个插件 + 假 QQ 端（假 NapCat 反向 WebSocket）+ 假模型（OpenAI 兼容：对话 + 看图）
 另外装五个测试用的小插件：
   - 假「认 AI」（astrbot_plugin_fatfish_aiguard）：公开方法 is_bot，说 60001 是别人家的 AI；
-  - 假「看图懂梗」（astrbot_plugin_fatfish_seememe）：stickers.get(凭据) 里认过一张商城表情「狗头」；
+  - 假「看图懂梗」（astrbot_plugin_fatfish_seememe）：v0.3.0 起只给公开方法 sticker_entry(凭据或一组凭据)，认过一张商城表情「狗头」
+    （没有表情包词典 stickers：本插件不再直接读它）；另有一条测试指令「/假看图问 凭据」反过来问本插件的 sticker_entry（十.7 双向共用）；
   - 假「表情包管理器」：模型回完那一步（优先级 99999，跟它一样）把回复里所有方括号删掉（它开了「过滤所有标签」就是这样），只在 7002 群；
   - 假「天使之心」：每一轮叫模型前在事件上记一个 work_id，工作账本被记成结束的写进文件（看我们不发的那一轮有没有替它收口）；
   - 开流式的小插件：7005 群说了「流式」的那一轮在 event 上开 enable_streaming（假模型也会按 SSE 一块块回）。
@@ -39,8 +40,10 @@ AstrBot 开着「会话隔离」（群里 unified_msg_origin 是「发送者_群
     AstrBot 管理员「/表情包 禁 1」照旧全局禁（回执格式不变）、「/表情包 解禁」
   H2 体检（sticker-10）：普通群友被拒；AstrBot 管理员、群主能看，回复里没有测试号码、名字；同一个群 30 秒内第二次不回、也不落到默认模型；
     「/表情包 试 上班好累 想摸鱼」回显会给哪几张、别的为什么没给（不调模型、不发图）
-  I 面板接口：状态（带缩略图）、体检（doctor：看图模型、send_streaming 包装、报错识别按版本）、花费（spend：认图 1 次、有 token）、
-    禁用 / 解禁、导出成表情包管理器的包（一张一个分类 / 按意思归类，两种都过照 meme_manager 5.5 规则自写的校验）、面板页认得出、没登录读不到
+  I 面板接口：状态（带缩略图、最近学到的几张）、体检（doctor：看图模型、send_streaming 包装、报错识别按版本、一句话状态、同类插件）、
+    花费（spend：认图 1 次、有 token、brief）、禁用 / 解禁、导出成表情包管理器的包（一张一个分类 / 按意思归类，两种都过照 meme_manager 5.5
+    规则自写的校验）、面板页认得出、从 AstrBot 的面板地址拿得到 index.html 和旁边的 fishkit_panel.js（共用的面板外壳）、没登录读不到；
+    假看图懂梗「/假看图问 m:<摸鱼猫的 md5>」拿得到本插件认好的那张（sticker_entry）
   J 重启以后库还在（认过的不再认、发过几次还在）；日志里没有本插件的 Traceback
   J2 只读写自己的数据目录（v0.2.1，插件市场规则）：跑完以后 plugin_data 下比 AstrBot 起来之前多出来的只有本插件的目录和测试小插件的目录
     （老的九个插件共用的 fatfish_common/ 不建），盐和 import_packs/ 都在本插件目录里
@@ -537,35 +540,37 @@ class FakeAIGuard(Star):
 '''
 
 FAKE_SEEMEME = f'''
+import json
+
+from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.star import Context, Star
 
-
-class _Dict:
-    def __init__(self):
-        self.items = {{
-            "f:{MFACE_ID}": {{
-                "n": 3,
-                "deep": {{
-                    "name": "狗头", "text": "", "scene": "一个歪嘴笑的狗头", "meme": "狗头保命",
-                    "meaning": "开玩笑别当真", "usage": "说完玩笑话保命的时候", "conf": 88, "cap": "表情包「狗头」",
-                }},
-            }}
-        }}
-
-    def get(self, key):
-        return self.items.get(key)
-
-    def usable(self, e):
-        dp = (e or {{}}).get("deep") or {{}}
-        return bool(dp.get("cap")) and int(dp.get("conf") or 0) >= 40
+DOG = {{"name": "狗头", "text": "", "scene": "一个歪嘴笑的狗头", "meme": "狗头保命", "meaning": "开玩笑别当真",
+        "usage": "说完玩笑话保命的时候", "conf": 88}}
 
 
 class FakeSeeMeme(Star):
-    """测试用：假的「看图懂梗」（只有表情包词典 stickers）"""
+    """测试用：假的「看图懂梗」（v0.3.0：只给公开方法 sticker_entry，没有表情包词典 stickers）"""
 
     def __init__(self, context: Context, config=None):
         super().__init__(context)
-        self.stickers = _Dict()
+
+    def sticker_entry(self, key):
+        keys = [key] if isinstance(key, str) else list(key or ())[:10]
+        return dict(DOG) if "f:{MFACE_ID}" in keys else None
+
+    @filter.command("假看图问")
+    async def ask(self, event: AstrMessageEvent):
+        """测试用：反过来问表情包懂你的 sticker_entry（照看图懂梗的读法：duck typing，没有 / 出错都当没有）"""
+        parts = str(event.message_str or "").split()
+        key = parts[-1] if len(parts) > 1 else ""
+        md = self.context.get_registered_star("astrbot_plugin_fatfish_sticker")
+        fn = getattr(getattr(md, "star_cls", None), "sticker_entry", None)
+        try:
+            got = fn([key]) if callable(fn) else "没有这个方法"
+        except Exception as e:
+            got = "抛了 " + type(e).__name__
+        yield event.plain_result("假看图问到：" + json.dumps(got, ensure_ascii=False, sort_keys=True))
 '''
 
 FAKE_STRIPPER = '''
@@ -964,7 +969,8 @@ async def main():
         await qq.say(G1, XIAOCHENG, mface=("goutou.gif", "狗头"))
         await asyncio.sleep(W(3.0))
         g = await find("狗头", "ok")
-        check(g and g["src"] == "seememe" and g["meaning"] == "开玩笑别当真" and g["kind"] == "mface", "两个人发了「狗头」（只有商城表情、没字的消息也收得到）→ 拿了看图懂梗词典里的词条", g)
+        check(g and g["src"] == "seememe" and g["meaning"] == "开玩笑别当真" and g["kind"] == "mface",
+              "两个人发了「狗头」（只有商城表情、没字的消息也收得到）→ 问看图懂梗的 sticker_entry 拿到了它的词条（它没有表情包词典 stickers）", g)
         check(len(vision_calls) == n_v, "没调看图模型（不花钱、不扣名额）", len(vision_calls) - n_v)
         rows, req = await turn(qq, G1, XIAOCHENG, "你这是开玩笑吧")
         check("「狗头」" in req, "请求里有狗头", req[-500:])
@@ -1176,12 +1182,28 @@ async def main():
               "体检：报错识别按这一版走的那一路写（" + ("4.30 看 run_end_reason" if IS430 else "4.29.4 认报错文案 + role=err") + "）", errs)
         check((items.get("astr.streaming") or {}).get("status") == "ok" and (items.get("own.stream_here") is None),
               "体检：全局「流式输出」关着 → 正常（这一项按配置和包装能力判）", items.get("astr.streaming"))
-        check(doc.get("faq") and isinstance(doc.get("turns"), dict), "doctor 接口还带「哪里不对」表和最近几轮", list(doc)[:12])
+        check(isinstance(doc.get("turns"), dict) and "faq" not in doc and isinstance(doc.get("headline"), str) and doc.get("headline")
+              and set(doc.get("summary") or {}) == {"error", "warn", "info", "ok", "skip"} and isinstance((doc.get("peers") or {}).get("known"), list),
+              "doctor 接口（十.2）：一句话状态 headline、五级 summary、同类插件 peers、最近几轮；不再带「哪里不对」那张表", {k: doc.get(k) for k in ("headline", "summary")})
+        check(all((x.get("faq") or {}).get("q") for x in doc.get("items") or [] if x.get("status") in ("error", "warn")),
+              "要处理 / 建议的每一项都带常见问题（faq）", [x.get("id") for x in doc.get("items") or [] if x.get("status") in ("error", "warn") and not x.get("faq")])
         sp = await api_get("spend")
         row = next((r for r in sp.get("rows") or [] if r.get("feature") == "learn"), {})
         check(row and (row.get("today") or {}).get("calls") == 1 and (row.get("today") or {}).get("tokens", 0) > 0 and row.get("after_cap"),
               "面板 spend 接口：认图（自动）今天 1 次、有 token（假模型给的 usage）、写着到上限以后怎样", row)
         check(sp.get("headline") and sp.get("cols") and "没填价格" in sp.get("headline", ""), "花费页：表头、一句总的（没填价格只显示 token）", sp.get("headline"))
+        check((sp.get("brief") or {}).get("calls", 0) >= 1 and (sp.get("brief") or {}).get("cap") == 10 and (sp.get("brief") or {}).get("money") == ""
+              and row.get("use") and "paused" in row,
+              "spend 给面板外壳的：brief（额外调模型几次 / 上限；没填价格不写钱）、每行 use / paused", sp.get("brief"))
+        rec = d.get("recent") or []
+        check(rec and {x.get("name") for x in rec} >= {"摸鱼猫", "狗头"} and all(str(x.get("thumb") or "").startswith("data:image/jpeg;base64,") for x in rec if x.get("file")),
+              "state 带「最近学到的」几张（带缩略图：面板「最有用的那一块」）", [(x.get("name"), x.get("state")) for x in rec])
+        md5_moyu = md5((IMG / "moyu.png").read_bytes())
+        rows_, txt_ = await command(qq, G1, AZHEN, f"/假看图问 m:{md5_moyu}")
+        check("假看图问到：" in txt_ and '"name": "摸鱼猫"' in txt_ and '"conf"' in txt_ and "表示自己在偷懒" in txt_,
+              "反过来：假看图懂梗拿「m:」+ md5 问本插件的 sticker_entry → 拿到认好的「摸鱼猫」（十.7：认过的表情包双向共用）", txt_[:300])
+        rows_, txt_ = await command(qq, G1, AZHEN, "/假看图问 m:" + "0" * 32)
+        check(txt_.endswith("假看图问到：null"), "本插件没认过的那张：None（它自己看）", txt_[:200])
         mid = (await find("摸鱼猫", "ok"))["id"]
         async with aiohttp.ClientSession() as s:
             async with s.post(f"{api}/action", headers=hdr, json={"op": "ban", "id": mid}) as r:
@@ -1226,6 +1248,22 @@ async def main():
                 async with s.get(page, headers=hdr) as r2:
                     html = await r2.text()
                 check(r2.status == 200 and "鱼力max · 表情包懂你" in html and "bridge-sdk.js" in html, "面板页 HTML 拿得到、AstrBot 插上了桥接脚本", html[:200])
+                # 共用的面板外壳是 index.html 旁边的 fishkit_panel.js（相对路径）：从 AstrBot 发页面的那个带 token 的地址拿，两个文件都要拿得到
+                m_ = re.search(r'(/api/v1/plugins/[^"\s]+?/views/panel/_t/[^"\s/]+/)', json.dumps(d, ensure_ascii=False))
+                base_ = f"http://127.0.0.1:{DASH_PORT}{m_.group(1)}" if m_ else ""
+                st_html = st_js = 0
+                html2 = js = ctype = ""
+                if base_:
+                    async with s.get(base_) as r3:
+                        st_html, html2 = r3.status, await r3.text()
+                    async with s.get(base_ + "fishkit_panel.js") as r4:
+                        st_js, js, ctype = r4.status, await r4.text(), r4.headers.get("Content-Type", "")
+                local = (PLUGIN_SRC / "views" / "panel" / "fishkit_panel.js").read_text(encoding="utf-8")
+                check(st_html == 200 and '<script src="fishkit_panel.js"></script>' in html2 and "FishPanel.mount(" in html2 and "bridge-sdk.js" in html2,
+                      "从 AstrBot 的面板地址拿 index.html：200，引着同目录的 fishkit_panel.js、调 FishPanel.mount，AstrBot 插上了桥",
+                      (st_html, base_[-60:], html2[:200]))
+                check(st_js == 200 and js == local and "javascript" in ctype,
+                      "同一个带 token 的地址拿 fishkit_panel.js（相对路径）：200、内容跟插件里的一模一样、按脚本发", (st_js, ctype, len(js), len(local)))
 
         # ═════════ J 重启 ═════════
         print("\n[J 重启以后库还在]")

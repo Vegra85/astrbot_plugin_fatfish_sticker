@@ -37,9 +37,22 @@ want = {"meme_manager", "outputpro", "smart_imagechat_hub", "stealer", "angel_sm
 check(want <= set(ids) and len(ids) == len(set(ids)), "插件：表情包管理器、outputpro、smart_imagechat_hub、stealer、angel_smile、sticker_pack、nekowhale、"
       "dongfengcai 的 meme、meme_manager_plus、sticker_sense 都在，id 不重", ids)
 check({e["id"] for e in Y.BUILTIN} == {"streaming", "t2i", "forward"}, "AstrBot 自带的：流式、文转图、长回复转合并转发", [e["id"] for e in Y.BUILTIN])
-need = ("id", "label", "modules", "what", "why", "where")
+need = ("id", "label", "modules", "what", "why")
 miss = [(e["id"], k) for e in Y.PLUGINS + Y.BUILTIN for k in need if k not in e or (k != "modules" and not str(e[k]).strip())]
-check(not miss, "每条都写了：插件关键字、我们哪一块让路、让什么、为什么、去对方哪一项关", miss)
+# v0.3.0（统一做法十一.1）：去哪关 = where（它那边，照它自己的配置写）/ ours（我们这边那一项）/ ref（AstrBot 自带的）至少一样，
+# 那句话由 fishkit 的位置表拼（Y.where_of），表里不写死 WebUI 的叫法
+miss += [(e["id"], "where/ours/ref") for e in Y.PLUGINS + Y.BUILTIN if not (str(e.get("where") or "").strip() or e.get("ours") or e.get("ref"))]
+check(not miss, "每条都写了：插件关键字、我们哪一块让路、让什么、为什么、去哪关（它那边 / 我们这边 / AstrBot 的哪一项）", miss)
+check(all(str(e.get("ref") or "").startswith("astrbot:") for e in Y.BUILTIN) and all(not e.get("where") for e in Y.BUILTIN)
+      and all(str(e.get("ours") or "serve.x").startswith("serve.") for e in Y.PLUGINS),
+      "AstrBot 自带的写 ref（astrbot:键）、不写死位置；我们这边写 ours（本插件配置的键）")
+old = [e["id"] for e in Y.PLUGINS + Y.BUILTIN + Y.FAMILY_SIGNALS if any(w in str(e.get("where") or "") for w in ("本插件配置", "AstrBot 配置 →", "其他配置"))]
+check(not old, "表里没有 WebUI 上没有的老叫法（本插件配置 →、AstrBot 配置 →、其他配置）", old)
+wf = Y.where_of(Y.by_id("meme_manager"), lambda ref: "【" + ref + "】")
+check(wf.startswith("它那边：") and wf.endswith("；我们这边：【plugin:serve.yield_images】") and Y.where_of(Y.by_id("streaming"), lambda r: "【" + r + "】") == "【astrbot:provider_settings.streaming_response】",
+      "where_of：它那边 + 我们这边（交给传进来的位置表拼）；AstrBot 自带的只交 ref", wf)
+check(Y.peer_dir(Y.by_id("meme_manager")) == "astrbot_plugin_meme_manager" and Y.peer_dir(Y.by_id("stealer")) == "astrbot_plugin_stealer",
+      "peer_dir：体检「去改」复制它的配置弹窗地址用的目录名")
 check(all(e["names"] and all(n == n.strip() for n in e["names"]) for e in Y.PLUGINS) and all(e["key"] for e in Y.BUILTIN), "插件都有名字，自带功能都有配置键")
 allnames = [Y._norm(n) for e in Y.PLUGINS for n in e["names"]]
 check(len(allnames) == len(set(allnames)), "名字不跟别的条目重（精确对才不会认错）", allnames)
@@ -51,7 +64,7 @@ mm = Y.by_id("meme_manager")
 check({"found_emotions", "meme_manager_semantic_selected_ids"} <= set(mm["signals"]) and set(Y.SIGNALS) == set(mm["signals"]), "表情包管理器：认它在事件上记的 found_emotions / meme_manager_semantic_selected_ids", mm["signals"])
 check("send_meme" in Y.IMAGE_TOOLS and "send_sticker" in Y.IMAGE_TOOLS and "send_message_to_user" not in Y.IMAGE_TOOLS, "发图工具表：别的插件的（send_message_to_user 另算）", Y.IMAGE_TOOLS)
 check(all(n in Y.KEYWORDS for e in Y.PLUGINS for n in e["names"]), "给 find_installed 的关键字覆盖每个名字")
-check(not [e["id"] for e in Y.PLUGINS + Y.BUILTIN if "（" in e["where"] and "）" not in e["where"]], "（括号都配对）")
+check(not [e["id"] for e in Y.PLUGINS + Y.BUILTIN if "（" in e.get("where", "") and "）" not in e.get("where", "")], "（括号都配对）")
 
 print("\n[2 只认装了并启用的；按名字精确对]")
 check(Y.match(["meme_manager"]) == ["meme_manager"] and Y.match(["astrbot_plugin_meme_manager"]) == ["meme_manager"], "表情包管理器：metadata 名 / 目录名都认")

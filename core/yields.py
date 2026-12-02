@@ -13,14 +13,19 @@ README「和别的插件一起装」的表（md() 生成）、单测都读这一
 - IMAGE_TOOLS：别的插件给模型的「直接发一张图」的工具：模型这一轮用它往当前会话发过图 → 我们这一轮不再放（跟
   send_message_to_user 发了图一样，sticker-11），按群限频记一笔。
 - FAMILY：鱼力max 自家的兄弟插件（是联动，不是让路），面板那一排照旧列出来。
+- 体检（core/checkup.chk_yields，v0.3.0 照十.1）：装了的才列；能自动让开的 → 提示；manual（看不到它这一轮发不发，让不开）、
+  needs（要另开本插件的哪一项才不受它影响）没开、或者「别的插件这一条也发图时」选了「两张都发」→ 建议。
 - FAMILY_SIGNALS：兄弟插件管着「这一轮还发不发」的信号（活人感刹车 / 叫停时留的 alive_sent_text）：有就不单独补那张表情包
   （serve_mod.after_sent）；面板那一排、体检也列出来。
+- 去哪改（v0.3.0，统一做法十一.1）：where 只写「它那边」（第三方插件自己的配置项名，照它的配置写）；我们这边要改的写 ours
+  （本插件配置的键）、AstrBot 自带的写 ref（astrbot:键）—— 那句话由 fishkit 1.3.0 的位置表拼（where_of(e, where)：
+  体检传这一版 AstrBot 的，docs 那张表两版都写），不在这里写死 WebUI 的叫法。
 不 import fishkit（core 是按顶层包导入的，相对导入跨不出去）。不写真实号码。
 """
 
 import re
 
-SERVE = "serve"  # 我们让路的那一块：给和发（候选、放图）
+SERVE = "serve"  # 我们让开的那一块：发表情包（挑图、放图）
 
 PLUGINS = (
     {
@@ -30,8 +35,8 @@ PLUGINS = (
         "modules": (SERVE,),
         "what": "它这一轮也要发图时（事件上它选好的表情不为空），我们这张不发、不记发过；标记不打架（我们先换成占位符）",
         "why": "两边都往请求里塞表情包菜单，模型可能一条回复里两边都写：一条带两张像刷屏",
-        "where": "它那边：表情包管理器配置 →「表情发送概率」（generation.emotion.probability）；"
-                 "我们这边：本插件配置 → 给和发 →「别的插件这一条也发图时」（先打开「显示这一组的高级项」）",
+        "where": "它那边：它的配置（它卡片底部的齿轮）→「表情发送概率」（generation.emotion.probability）",
+        "ours": "serve.yield_images",  # 我们这边要改的那一项（体检、README 的表里由 fishkit 的位置表拼出「插件卡片上的齿轮 → …」）
         "signals": ("found_emotions", "meme_manager_semantic_selected_ids", "meme_manager_pending_images",
                     "meme_manager_direct_send_attempted"),
     },
@@ -42,7 +47,7 @@ PLUGINS = (
         "modules": (SERVE,),
         "what": "只剩一张表情包的那一轮不换成表情包样式：照普通图交给它的「图片外显」发（不抢在它前面发出去）",
         "why": "它在发送前（优先级 15）看到这一条只有一张图，就自己发出去、再清空这一条",
-        "where": "它的配置 → 管道 →「启用的步骤」去掉「summary(图片外显)」：去掉以后那一轮照样发成表情包样式",
+        "where": "它的配置（它卡片底部的齿轮）→ 管道 →「启用的步骤」去掉「summary(图片外显)」：去掉以后那一轮照样发成表情包样式",
         "signals": (),
     },
     {
@@ -52,7 +57,7 @@ PLUGINS = (
         "modules": (SERVE,),
         "what": "回复里已经有它放的图时，我们这张不发",
         "why": "它的「主动发送表情包」「群聊智能斗图」会往回复里配图、连发，跟我们一起就是一条两张",
-        "where": "它的配置 →「启用主动发送表情包」（proactive_emoji_reply.enabled）、「开启群聊智能斗图功能」（meme_combat.enabled）",
+        "where": "它的配置（它卡片底部的齿轮）→「启用主动发送表情包」（proactive_emoji_reply.enabled）、「开启群聊智能斗图功能」（meme_combat.enabled）",
         "signals": (),
     },
     {
@@ -62,8 +67,9 @@ PLUGINS = (
         "modules": (SERVE,),
         "what": "看不到它这一轮发不发：它在回复以后等几秒自己补一张（不经过发送前那一步）；模型用它的 send_meme 发过图时我们这一轮不再放",
         "why": "它的「自动随聊发送表情包」默认开，回复以后自己补发，可能一条回复跟着两张",
-        "where": "它的配置 →「自动随聊发送表情包」（auto_send_meme）；嫌多就关一边",
+        "where": "它的配置（它卡片底部的齿轮）→「自动随聊发送表情包」（auto_send_meme）；嫌多就关一边",
         "signals": (),
+        "manual": True,  # 体检：它自己补发的那张我们看不到、让不开 → 建议（别的能自动让开的只提示）
     },
     {
         "id": "angel_smile",
@@ -72,7 +78,7 @@ PLUGINS = (
         "modules": (SERVE,),
         "what": "回复里已经有它换好的贴纸时，我们这张不发",
         "why": "它也让模型在回复里写贴纸标记、发送前换成图",
-        "where": "它的配置 →「每条消息最多使用的贴纸数量」（max_stickers_per_message），或者停用它",
+        "where": "它的配置（它卡片底部的齿轮）→「每条消息最多使用的贴纸数量」（max_stickers_per_message），或者关掉它卡片右上的开关",
         "signals": (),
     },
     {
@@ -82,7 +88,7 @@ PLUGINS = (
         "modules": (SERVE,),
         "what": "模型这一轮用它的工具（send_sticker / send_archive_sticker）发过图时，我们这一轮不再放",
         "why": "它让模型自己调工具发收藏的图，跟我们的标记一起就是一条两张",
-        "where": "它的配置里关掉对应的工具，或者在 AstrBot 的「函数工具」里停用 send_sticker",
+        "where": "它的配置（它卡片底部的齿轮）里关掉对应的工具，或者在 AstrBot 左侧「插件」→「管理行为」→「函数工具」里停用 send_sticker",
         "signals": (),
     },
     {
@@ -92,7 +98,7 @@ PLUGINS = (
         "modules": (SERVE,),
         "what": "回复里已经有它配的图、或者模型这一轮用它的工具发过图时，我们这张不发",
         "why": "它默认每条回复都在正文后补一张（「启用自动配图」默认开）",
-        "where": "它的配置 →「启用自动配图」（enabled）",
+        "where": "它的配置（它卡片底部的齿轮）→「启用自动配图」（enabled）",
         "signals": (),
     },
     {
@@ -102,7 +108,7 @@ PLUGINS = (
         "modules": (SERVE,),
         "what": "回复里已经有它放的图时，我们这张不发",
         "why": "它也让模型按语境发表情包，跟我们一起可能一条两张",
-        "where": "它的配置 →「允许模型发表情包」（send_enabled）",
+        "where": "它的配置（它卡片底部的齿轮）→「允许模型发表情包」（send_enabled）",
         "signals": (),
     },
     {
@@ -112,7 +118,7 @@ PLUGINS = (
         "modules": (SERVE,),
         "what": "回复里已经有它放的图时，我们这张不发",
         "why": "它按「表达欲望」给回复配图 / 生图，跟我们一起可能一条两张",
-        "where": "它的配置 →「启用插件」（enabled），或者调高「表达欲望门槛」（probability_settings.expression_threshold）",
+        "where": "它的配置（它卡片底部的齿轮）→「启用插件」（enabled），或者调高「表达欲望门槛」（probability_settings.expression_threshold）",
         "signals": (),
     },
     {
@@ -120,10 +126,13 @@ PLUGINS = (
         "names": ("astrbot_plugin_group_chat_plus",),
         "label": "群聊增强（group_chat_plus）",
         "modules": (SERVE,),
-        "what": "它接管了群聊回复（普通回复也走 request_llm）：我们把它发起的回话当成别的插件发起的，默认不给候选、不配图",
-        "why": "别的插件让模型回话（翻译、总结这类）默认不给候选，免得回答后面跟一张图；它的普通回复也走这一路，分不出来",
-        "where": "要它的回复也带表情包：本插件配置 → 给和发 →「别的插件让模型回话时也给候选」（先打开「显示这一组的高级项」）",
+        "what": "它接管了群聊回复（普通回复也走 request_llm）：我们把它发起的回话当成别的插件发起的，默认不挑图、不配图",
+        "why": "别的插件让模型回话（翻译、总结这类）默认不挑图，免得回答后面跟一张图；它的普通回复也走这一路，分不出来",
+        "where": "",
+        "ours": "serve.plugin_turns",  # 要它的回复也带表情包：打开我们这一项（fishkit 的位置表拼出在哪）
         "signals": (),
+        "needs": "serve.plugin_turns",  # 体检：这一项关着 = 它接管的群聊回复一张都不配（建议）；开着 = 提示
+        "fix": "要它接管的群聊回复也带表情包：打开这一项",
     },
     {
         "id": "sticker_sense",
@@ -132,7 +141,7 @@ PLUGINS = (
         "modules": (),
         "what": "不用让：它只把群友发的表情翻成字给模型看，自己不发图",
         "why": "它的「双向斗图倾向提示」开着时会叫模型多回表情包（我们这边按群限频照旧管着）",
-        "where": "它的配置 →「启用双向斗图倾向提示」（enable_meme_reaction，默认关）",
+        "where": "它的配置（它卡片底部的齿轮）→「启用双向斗图倾向提示」（enable_meme_reaction，默认关）",
         "signals": (),
     },
 )
@@ -144,9 +153,9 @@ BUILTIN = (
         "key": "provider_settings.streaming_response",
         "label": "AstrBot 流式输出",
         "modules": (SERVE,),
-        "what": "字边生成边发：字里的标记边发边去掉，说完单独补一张；「开着流式输出时也发」关掉 = 这一轮不给候选",
+        "what": "字边生成边发：字里的标记边发边去掉，说完单独补一张；「开着流式输出时也发」关掉 = 这一轮不挑图",
         "why": "流式的那一轮发送前那一步拿不到全文，来不及把标记换成图",
-        "where": "AstrBot 配置 → AI → 其他配置 →「流式输出」（provider_settings.streaming_response）",
+        "ref": "astrbot:provider_settings.streaming_response",  # 在哪改由 fishkit 的位置表拼（两版 WebUI 上真有的叫法）
     },
     {
         "id": "t2i",
@@ -155,7 +164,7 @@ BUILTIN = (
         "modules": (SERVE,),
         "what": "开着「QQ 上发成表情包样式」时表情包单独发、不受影响；关着时长回复转成图会把夹在字里的表情包一起丢掉",
         "why": "文转图把整条回复换成一张渲染出来的图",
-        "where": "AstrBot 配置 → 扩展功能 → 文本转图像 →「文本转图像输出」（t2i）",
+        "ref": "astrbot:t2i",
     },
     {
         "id": "forward",
@@ -164,7 +173,7 @@ BUILTIN = (
         "modules": (SERVE,),
         "what": "开着「QQ 上发成表情包样式」时表情包单独发、不受影响；关着时长回复转成合并转发会把表情包也打包进去",
         "why": "字数超过阈值的回复整条打包成一条合并转发",
-        "where": "AstrBot 配置 → 平台与消息 →「转发消息的字数阈值」（platform_settings.forward_threshold）",
+        "ref": "astrbot:platform_settings.forward_threshold",
     },
 )
 
@@ -180,7 +189,7 @@ FAMILY = (
 FAMILY_SIGNALS = (
     {"id": "alive", "name": "astrbot_plugin_fatfish_alive", "label": "活人感（它刹车 / 叫停的那一轮不补表情包）",
      "signal": "alive_sent_text", "why": "活人感刹车 / 叫停了这一轮（群友撤回、说「算了 / 别说了」）",
-     "where": "它的配置 → 发消息 →「撤回 / 算了：剩下的不发」"},
+     "ref": "peer:astrbot_plugin_fatfish_alive/撤回 / 算了：剩下的不发"},
 )
 
 # 别的插件给模型的「直接发一张图」的工具（模型这一轮用它发过图 → 我们这一轮不再放）
@@ -264,23 +273,50 @@ def family_braked(get):
     return ""
 
 
-def md():
+def peer_dir(e):
+    """表里那个插件的目录名（体检「去改」的 peer:<目录名>：复制直达地址直接弹出它的配置弹窗）"""
+    names = list((e or {}).get("names") or ())
+    return next((n for n in names if n.startswith("astrbot_plugin_")), names[0] if names else "")
+
+
+def where_of(e, where=None):
+    """一条 → 去哪改那句话：它那边（表里写死的，第三方插件的项名照它自己的配置）+ 我们这边（ours：本插件的那一项）/
+    AstrBot 自带的（ref）。where(ref) → 那一句（main / 单测挂的 fishkit.where_text）；不给 → 只写名字（core 不 import fishkit）"""
+    def w(ref):
+        if callable(where):
+            try:
+                return str(where(ref) or "")
+            except Exception:  # noqa: BLE001
+                pass
+        return str(ref).split(":", 1)[-1]
+
+    bits = [str(e.get("where") or "")] if e.get("where") else []
+    if e.get("ref"):
+        bits.append(w(e["ref"]))
+    if e.get("ours"):
+        bits.append(("我们这边：" if bits else "") + w("plugin:" + e["ours"]))
+    return "；".join(b for b in bits if b)
+
+
+def md(where=None):
     """README「和别的插件一起装」里那张表（Markdown）：别的表情包插件 + AstrBot 自带的会打架的功能（PLUGINS + BUILTIN，跟体检、
-    面板、发图那一步同一份数据）。改了这张表就重新生成 README 里的那一段（tests/test_docs.py 会对）"""
+    面板、发图那一步同一份数据）。where(ref) → 去哪改那一句（docs 里写的是两版都写的那种：fishkit.where_text(…, astrbot="")）。
+    改了这张表就重新生成 docs 里的那一段（tests/test_docs.py 会对）"""
     lines = ["| 插件 / AstrBot 功能 | 一起开会怎样 | 谁让谁、去哪关 |", "|---|---|---|"]
     for e in PLUGINS + BUILTIN:
-        lines.append(f"| {e['label']} | {e['why']} | {e['what']}。在哪改：{e['where']} |")
+        lines.append(f"| {e['label']} | {e['why']} | {e['what']}。在哪改：{where_of(e, where)} |")
     return "\n".join(lines)
 
 
-def rows(active=(), builtin_active=()):
-    """给体检 / README 的表：每条一行 {id, label, kind, on, modules, what, why, where}（插件在前，AstrBot 自带的在后）"""
+def rows(active=(), builtin_active=(), where=None):
+    """给体检 / 面板的表：每条一行 {id, label, kind, on, modules, what, why, where}（插件在前，AstrBot 自带的在后）；
+    where(ref) 同 md()"""
     act, bact = set(active or ()), set(builtin_active or ())
     out = []
     for e in PLUGINS:
         out.append({"id": e["id"], "label": e["label"], "kind": "plugin", "on": e["id"] in act, "modules": list(e["modules"]),
-                    "what": e["what"], "why": e["why"], "where": e["where"]})
+                    "what": e["what"], "why": e["why"], "where": where_of(e, where)})
     for e in BUILTIN:
         out.append({"id": e["id"], "label": e["label"], "kind": "astrbot", "on": e["id"] in bact, "modules": list(e["modules"]),
-                    "what": e["what"], "why": e["why"], "where": e["where"]})
+                    "what": e["what"], "why": e["why"], "where": where_of(e, where)})
     return out

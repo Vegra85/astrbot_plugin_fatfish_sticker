@@ -130,14 +130,14 @@ async def drain(pl):
         await asyncio.gather(*list(pl._tasks), return_exceptions=True)
 
 
-class SeeDict:
-    """假的看图懂梗词典（duck typing：stickers.get(凭据) / usable）"""
+class SeeMeme:
+    """假的看图懂梗（v0.3.0 起只认它的公开方法 sticker_entry(凭据或一组凭据) → 词条 / None）"""
 
-    def get(self, k):
-        return {"deep": {"name": "狗头", "meaning": "开玩笑别当真", "scene": "一只狗", "text": "保命", "conf": 90}} if k.startswith("f:") else None
-
-    def usable(self, x):
-        return True
+    def sticker_entry(self, key):
+        keys = [key] if isinstance(key, str) else list(key)
+        if any(k.startswith("f:") for k in keys):
+            return {"name": "狗头", "meaning": "开玩笑别当真", "scene": "一只狗", "text": "保命", "conf": 90}
+        return None
 
 
 # ═════════════════════════════════════════════════════════════════════════
@@ -292,7 +292,7 @@ async def part_edit(tmp):
     check(len(pl.context.llm_calls) == n0 + 1 and it["learned"]["name"] == "新猫" and it["learned"]["meaning"] == "阴阳怪气"
           and it["learned"]["manual"] == ["meaning"] and it["learned"]["usage"] == "高兴的时候",
           "重新认：调了看图模型，名字、一般用来换成新认的，人改的意思照旧", it["learned"])
-    pl.context.stars[SEEMEME] = SimpleNamespace(name=SEEMEME, activated=True, star_cls=SimpleNamespace(stickers=SeeDict()))
+    pl.context.stars[SEEMEME] = SimpleNamespace(name=SEEMEME, activated=True, star_cls=SeeMeme())
     n0 = len(pl.context.llm_calls)
     await pl.panel.action({"op": "redo", "id": e})
     it = pl.lib.get(e)
@@ -346,6 +346,9 @@ async def part_bulk(tmp):
           and not any(pl.lib.get(x)["ban"] for x in es[:3]), "第一次只回「会动哪些、几张」和确认码，什么都没改", got)
     msg = got["data"]["msg"]
     check("会把选中的 3 张禁用" in msg and "1 张本来就是禁用的" in msg and "1 张库里已经没了" in msg and "确认码" in msg, "预览说清楚：几张会改、几张不用改", msg)
+    cf = got["data"].get("confirm") or {}
+    check(cf == {"code": bt["code"], "title": msg, "sec": 60, "ok": "确认"},
+          "v0.3.0：预览另带 confirm {code, title, sec, ok}（面板外壳 P.act 认它：页面里问一句，确认了带上 code 再调一次）", cf)
     bad = await pl.panel.action({"op": "ban_many", "ids": es[:3], "on": True, "code": "abcdef"})
     check(bad["status"] == "error" and "不对" in bad["message"], "码不对：不改", bad)
     other = await pl.panel.action({"op": "ban_many", "ids": es[:2], "on": True, "code": bt["code"]})
@@ -360,7 +363,8 @@ async def part_bulk(tmp):
     clock.t += 30
     run = await pl.panel.action({"op": "ban_many", "ids": es[:3], "on": True, "code": code})
     check(run["status"] == "ok" and all(pl.lib.get(x)["ban"] for x in es[:3]) and "选中的 3 张禁用了" in run["data"]["msg"]
-          and {"counts", "list"} <= set(run["data"]), "带码 30 秒内执行：3 张都禁了，回这一页的状态", run.get("data", {}).get("msg"))
+          and {"counts", "list"} <= set(run["data"]) and "confirm" not in run["data"], "带码 30 秒内执行：3 张都禁了，回这一页的状态（不再带 confirm）",
+          run.get("data", {}).get("msg"))
     rec = pl.lib.log[-1]
     check(rec["kind"] == "bansrc" and rec["text"] == "选中的 3 张整批禁用（面板）" and not leaks([rec["text"]]), "审计：动态记录一条汇总，只写「面板」和做了什么", rec)
     again = await pl.panel.action({"op": "ban_many", "ids": es[:3], "on": True, "code": code})
@@ -471,7 +475,8 @@ async def part_state(tmp):
     check(ra["status"] == "ok" and ra["data"]["msg"].startswith("禁用了") and ra["data"]["counts"]["ban"] == 1, "web_action：body 从 request.json 来")
     with stub.web({"force": "1"}):
         rd = await pl.panel.web_doctor()
-    check(rd["status"] == "ok" and {"items", "faq", "turns"} <= set(rd["data"]) and not leaks(rd["data"]), "web_doctor：体检结构 + 哪里不对 + 最近几轮，没有号码")
+    check(rd["status"] == "ok" and {"items", "headline", "turns"} <= set(rd["data"]) and "faq" not in rd["data"] and not leaks(rd["data"]),
+          "web_doctor：体检结构 + 一句话状态 + 最近几轮（v0.3.0 起不带「哪里不对」那张表），没有号码")
     check(not has_key(rd["data"], "raw") and not has_key(rd["data"]["turns"], "ref"), "doctor 接口不带原号，最近几轮不带 ref")
     check(not has_key(d0, "raw"), "默认的 state 哪一层都没有 raw")
     await pl.terminate()
@@ -483,22 +488,40 @@ async def part_state(tmp):
         w = stocked(pl, 60 + i, conf=30)
         await pl.panel.action({"op": "redo", "id": w})
     sp = await pl.panel.spend()
-    check(sp["cols"] == ["用途", "用哪个模型", "今天次数 / 上限", "今天 token（输入 / 命中缓存 / 输出）", "估算花费", "7 天", "30 天", "失败 / 熔断"],
-          "表头照统一做法四.5", sp.get("cols"))
+    check(sp["cols"] == ["用途", "用哪个模型", "今天次数 / 上限", "今天 token（输入 / 命中缓存 / 输出）", "估算花费", "7 天", "30 天", "失败 / 连续失败先停"],
+          "表头照统一做法四.5（不写「熔断」）", sp.get("cols"))
     rows = {r["feature"]: r for r in sp["rows"]}
     a, m = rows[LM.FEATURE], rows[LM.FEATURE_MANUAL]
     check(m["today"]["calls"] == 2 and m["today_text"] == "2 / 50 次" and a["today_text"] == "0 / 10 次", "今天次数 / 上限（面板重新认那一路 2 次）", (a["today_text"], m["today_text"]))
     check(m["tokens_text"].count("/") == 2 and m["cost_text"].startswith("—") and m["cost_today"] is None and "没填价格" in sp["headline"],
           "token 三项；价格是 0：估算花费写「—」，只显示 token", (m["tokens_text"], m["cost_text"]))
-    check(m["d7_text"].startswith("2 次") and m["d30_text"].startswith("2 次") and a["fail_text"] == "没有" and "不看熔断" in m["fail_text"],
-          "7 天 / 30 天、失败 / 熔断", (m["d7_text"], a["fail_text"], m["fail_text"]))
+    check(m["d7_text"].startswith("2 次") and m["d30_text"].startswith("2 次") and a["fail_text"] == "没有" and "不受「连续失败先停」管" in m["fail_text"],
+          "7 天 / 30 天、失败 / 连续失败先停", (m["d7_text"], a["fail_text"], m["fail_text"]))
     check(all(r["after_cap"].startswith("到上限以后：") and "照常" in r["after_cap"] for r in sp["rows"]) and a["model"].startswith("vis"),
           "每个用途一行「到上限以后：……照常」；用哪个模型", [r["after_cap"] for r in sp["rows"]])
-    check("price_where" in sp and "认" in sp["price_where"] and sp["priced"] is False, "没填价格时写去哪填")
+    check("price_where" in sp and "不在配置页显示" in sp["price_where"] and sp["priced"] is False,
+          "没填价格：价格三项不在配置页显示（十一.1：体检、面板不叫人去改配置页上没有的项）", sp.get("price_where"))
+    print("  —— v0.3.0（十.2）面板外壳的「花了多少（细账）」：brief、每行 use / paused、money、notes ——")
+    check(sp["brief"] == {"calls": 2, "cap": 10, "money": "", "off": False} and sp["money"] == "",
+          "brief：今天额外调了几次 / 自动认的上限；没填价格不写钱（off = 每天认几张填了 0 才算）", sp.get("brief"))
+    check(all(r["use"] == r["name"] and r["paused"] == "" for r in sp["rows"]) and any("不在配置页显示" in x for x in sp["notes"])
+          and "插件卡片上的齿轮 →「学表情包」→「每天最多认几张（调看图模型的）」" in a["where"] and m["where"],
+          "每行有 use（用途那一格）、paused（没停 → 空）、where（十一.5：外壳在每一路下面画上限在哪改，fishkit 的位置表）；notes 写了价格不在配置页显示",
+          (sp.get("notes"), a.get("where")))
+    for _i in range(LM.BREAK_FAILS):
+        pl.learn._bad_call("超时")
+    brk = pl.learn.breaker_until()
+    sp_b = await pl.panel.spend()
+    ab = {r["feature"]: r for r in sp_b["rows"]}[LM.FEATURE]
+    check(brk and ab["paused"] == pl.learn.hm(brk) and "先停到" in ab["fail_text"] and "熔断" not in ab["fail_text"],
+          "连续失败先停着：自动认那一行的 paused 写停到几点（外壳写「（连续失败，暂停到 hh:mm）」），不写「熔断」", (brk, ab["paused"], ab["fail_text"]))
+    pl.learn._good_call()
     pl.config["learn"].update(price_miss=2.0, price_hit=0.5, price_out=8.0)
     sp = await pl.panel.spend()
     m = {r["feature"]: r for r in sp["rows"]}[LM.FEATURE_MANUAL]
-    check(m["cost_text"].startswith("$") and sp["headline"].startswith("今天额外花了约 $") and sp["priced"], "填了价格：估算花费按美元写")
+    check(m["cost_text"].startswith("$") and sp["headline"].startswith("今天额外花了约 $") and sp["priced"], "填了价格：估算花费按美元写（老字段）")
+    check(sp["brief"]["money"].startswith("¥") and sp["money"] == "约 " + sp["brief"]["money"] and "约 ¥" in m["d7_text"] and "$" not in m["d7_text"],
+          "填了价格：面板外壳那几处按人民币写「约 ¥x」（fishkit.money_cny）", (sp["brief"], sp["money"], m["d7_text"]))
     check(not fk.find_raw_ids("\n".join(strings(sp))) and not leaks(sp), "花费页的字里没有长数字、号码、名字")
     await pl.terminate()
 
@@ -516,6 +539,12 @@ async def part_legacy(tmp):
     keys = {"id", "no", "name", "people", "uses", "thumb", "meaning", "src", "kind", "state", "reject", "reject_by", "sent"}
     check(snap["list"] and all(keys <= set(x) for x in snap["list"]), "list 里每一张的老字段一个没少", sorted(set(snap["list"][0])))
     check(snap["peers"] and all(set(p) == {"name", "label", "on"} for p in snap["peers"]), "peers 是 {name, label, on}", snap["peers"][:2])
+    rec = snap.get("recent") or []
+    check(sorted(x["name"] for x in rec) == ["摸鱼猫", "狗头"] and all(x["thumb"].startswith("data:image/jpeg;base64,") for x in rec)
+          and all({"id", "no", "name", "meaning", "state", "state_name", "t", "people", "sent"} <= set(x) for x in rec),
+          "v0.3.0（十.2）recent：最近学到的几张（认好的时间新的在前、判了不收的不算），带缩略图（面板「最有用的那一块」）", rec)
+    check(snap.get("list_state") == "" and pl.panel.snapshot("weak")["list_state"] == "weak" and pl.panel.snapshot("乱写")["list_state"] == "",
+          "list_state：这一页按哪个状态筛的（面板「表情包库」认得出回来的是不是这一页）")
     got = await pl.panel.action({"op": "ban", "id": a})
     check(got["status"] == "ok" and got["data"]["msg"].startswith("禁用了") and got["data"]["counts"]["ban"] == 1, "action 回 data.msg 和 counts（禁用）")
     got = await pl.panel.action({"op": "unban", "id": a})
@@ -547,29 +576,39 @@ async def part_legacy(tmp):
 
 
 def part_page():
-    print("\n[13 页面静态检查：没有外网资源、不用浏览器存储、内联脚本过 node --check、骨架都在]")
+    print("\n[13 页面静态检查（v0.3.0 换成共用的面板外壳）：没有外网资源、不用浏览器存储、内联脚本过 node --check、外壳和自己那几块都在]")
     html = (D / "views" / "panel" / "index.html").read_text(encoding="utf-8")
+    shell = (D / "views" / "panel" / "fishkit_panel.js").read_text(encoding="utf-8")
     check(not re.search(r"<(?:script|link|img|iframe|source|video|audio)\b[^>]*\b(?:src|href)\s*=\s*[\"']?(?:https?:)?//", html, re.I)
           and "@import" not in html and "url(http" not in html, "没有外网的脚本 / 样式 / 图片 / 字体")
-    check("localStorage" not in html and "sessionStorage" not in html and "indexedDB" not in html, "不用 localStorage / sessionStorage（插件页在 sandbox iframe 里，用不了）")
-    check("AstrBotPluginView" in html and "BRIDGE_WAIT = 50" in html and "sleep(100)" in html, "等桥最多 5 秒（50 × 100 毫秒）")
-    m = re.search(r"var POLL = (\d+) \* 1000", html)
-    check(m and 10 <= int(m.group(1)) <= 20 and "visibilityState" in html and "editing" in html, "10~20 秒轮询；标签页不在前台、正在改词条时不刷")
-    check("FULL_MS = 5 * 60 * 1000" in html and "截图前记得关" in html and "open: 1" in html, "「显示完整号码」5 分钟自动关、黄条、打开那一下带 open=1")
-    for s in ("鱼力max · 表情包懂你", 'id="docbar"', 'id="cards"', 'data-tab="o"', 'data-tab="l"', 'data-tab="t"', 'data-tab="d"', 'data-tab="s"',
-              'data-tab="f"', "号码默认打码；面板只给 AstrBot 管理员看", "github.com/Vegra85/astrbot_plugin_fatfish_sticker/issues", 'html[data-theme="dark"]',
-              "overflow-x:auto", "把握不够", "原图没存着", "清掉人改的", "批量禁用", "把握不够的批量重认", "重新检查", "秒前更新"):
-        check(s in html, f"有「{s}」")
-    for op in ("edit", "clear_manual", "ban_many", "redo_weak", "approve", "decline", "local", "redo", "import", "ban_source"):
+    check("localStorage" not in html + shell and "sessionStorage" not in html + shell and "indexedDB" not in html, "不用 localStorage / sessionStorage（插件页在 sandbox iframe 里，用不了）")
+    check('<script src="fishkit_panel.js"></script>' in html and "FishPanel.mount(" in html and 'name: "表情包懂你"' in html
+          and 'repo: "github.com/Vegra85/astrbot_plugin_fatfish_sticker"' in html,
+          "引着同目录的共用外壳 fishkit_panel.js（相对路径），调 FishPanel.mount，写了中文名和仓库地址（页脚）")
+    m = re.search(r"poll: (\d+),", html)
+    check(m and 10 <= int(m.group(1)) <= 20, "轮询 10～20 秒（外壳管：标签页不在前台、正在输入、正在操作时不刷）", m and m.group(0))
+    master = D.parent / "_fishkit" / "panel_shell.js"
+    if master.is_file():
+        check(master.read_bytes() == (D / "views" / "panel" / "fishkit_panel.js").read_bytes(), "fishkit_panel.js 跟 _fishkit/panel_shell.js 逐字节一样（插件里不改）")
+    check("FULL_SEC = 5 * 60" in shell and "截图前记得关" in shell and "sleep(100)" in shell and "秒前更新" in shell and "重新检查" in shell
+          and 'html[data-theme=\\"dark\\"]' in shell and "体检明细" in shell and "花了多少（细账）" in shell,
+          "外壳里有：「显示完整号码」5 分钟自动关、等桥 5 秒、x 秒前更新、体检明细（重新检查）、花了多少（细账）、跟 AstrBot 的深色")
+    for s_ in ('main: { title: "最近学到的"', 'key: "lib", title: "表情包库"', 'key: "turns", title: "最近几轮"', 'key: "log"', 'confirmField: "code"',
+               "debug: {", "最近动静（", "库里能发的 ", "今天发了 ", "把握不够", "原图没了、认不了", "清掉人改的", "批量禁用", "把握不够的批量重认",
+               "看看有哪些包", "导入的整批禁用", "一张一个分类", "按意思归类（图多时推荐）", "全选这一页", "搜名字、图上的字、意思"):
+        check(s_ in html, f"有「{s_}」")
+    for bad in ('data-tab="d"', 'data-tab="s"', 'data-tab="f"', "哪里不对", 'id="cards"', "现在的设置"):
+        check(bad not in html, f"没有「{bad}」（v0.3.0：体检、花费、哪里不对三个页签和数字卡、「现在的设置」那一长句都去掉了）")
+    for op in ("edit", "clear_manual", "ban_many", "redo_weak", "approve", "decline", "local", "redo", "import", "ban_source", "ban", "unban"):
         check(f'"{op}"' in html or f"'{op}'" in html, f"页面会发 op「{op}」")
     node = shutil.which("node")
     scripts = [b for a, b in re.findall(r"<script\b([^>]*)>(.*?)</script>", html, re.S | re.I) if "src=" not in a.lower() and b.strip()]
-    check(len(scripts) == 1, "只有一段内联脚本")
+    check(len(scripts) == 1, "只有一段内联脚本（外壳是单独的文件）")
     if not node:
-        print("  （没测：机器上没有 node，内联脚本的 node --check 跳过）")
+        print("  （没测：机器上没有 node，内联脚本和外壳的 node --check 跳过）")
         return
     with tempfile.TemporaryDirectory() as td:
-        for i, body in enumerate(scripts):
+        for i, body in enumerate(scripts + [shell]):
             fp = Path(td) / f"s{i}.js"
             fp.write_text(body, encoding="utf-8")
             r = subprocess.run([node, "--check", str(fp)], capture_output=True, text=True)

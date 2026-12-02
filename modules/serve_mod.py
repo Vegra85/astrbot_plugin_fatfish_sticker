@@ -646,6 +646,11 @@ class ServeMod:
         elif not self.host.serve_on(gid):
             self.turn(event, "group_off")
             return []
+        hold = self.paused(event)  # 面板「这一阵」：先别发表情包（只停挑图、发图；回话照常，模型硬写的标记照样擦）
+        if hold:
+            logger.debug(f"{TAG} {self._where(event)} {hold}：这一轮不给候选")
+            self.turn(event, "paused", f"{hold}：这一轮不给候选")
+            return []
         parts = getattr(req, "extra_user_content_parts", None)
         if not isinstance(parts, list):
             self.turn(event, "no_temp", "这一轮的请求里没有放临时段的地方（extra_user_content_parts）：不给候选")
@@ -759,11 +764,16 @@ class ServeMod:
         k, cool, rmax, win = self.conf()
         gate = ""
         if not self.host.on():
-            gate = "总开关关着：哪儿都不给候选"
+            gate = f"「开启 鱼力max · 表情包懂你」关着：哪儿都不给候选（打开：{self.host.where('plugin:basic.enabled')}）"
         elif private and not self.private_on():
             gate = "「私聊里也发」关着：私聊不给候选"
         elif not private and not self.host.serve_on(gid):
             gate = "这个群不在「只在这些群里开 / 发」的名单里：不给候选"
+        elif self.paused(event):
+            gate = self.paused(event) + "：不给候选（面板「这一阵」里能撤销）"
+        elif not self.host.flag("serve", "streaming", True) and self._streams(event):
+            # 这个群会走流式、「开着流式输出时也发」又关着：真聊天时一张都不给（以前「试」不看这一关，回「会给 N 张」；排查表 38）
+            gate = "这里会走流式输出、「开着流式输出时也发」关着：不给候选"
         recent = () if private else self.host.collect.recent(gid, now)
         scope = self.scope()
         res = self.lib.explain(key, said, recent, k=k, cooldown=cool, rate_max=rmax, window=win, drop=self.host.collect.bot_names(),
@@ -796,19 +806,34 @@ class ServeMod:
             out.append((name, hm, now - ts))
         return out
 
-    def blocked(self, eid, key):
-        """这张现在能不能发到这个群：不能 → 原因"""
+    def blocked(self, eid, key, event=None):
+        """这张现在能不能发到这个群：不能 → 原因。给了 event 再看面板「这一阵」有没有「先别发表情包」（模型回完到放图之间刚设的也拦）"""
         _k, cool, rmax, win = self.conf()
-        why = self.lib.blocked(eid, key, cool, rmax, win)
+        why = self.paused(event) if event is not None else ""
+        why = why or self.lib.blocked(eid, key, cool, rmax, win)
         if not why and not self.host.has_file(self.lib.get(eid)):
             why = "图没了"
         return why
+
+    def _streams(self, event):
+        """「/表情包 试」用：这里会不会走流式（读不出 → 当不会：跟以前一样）"""
+        try:
+            return bool(self.streaming(event))
+        except Exception:  # noqa: BLE001
+            return False
+
+    def paused(self, event):
+        """面板「这一阵」设了「先别发表情包」（这个群 / 所有群；私聊 = 私聊那一条）→ 原因（「面板设了先别发表情包（到 16:00）」）/ ''"""
+        try:
+            return self.host.hold_why("nosend", self._gid(event))
+        except Exception:  # noqa: BLE001  读不出：当没有
+            return ""
 
     def _pick(self, event, idx, cands):
         c = cands[idx - 1] if 0 < idx <= len(cands) else None
         if not c:
             return None
-        why = self.blocked(c["id"], self.key(event))
+        why = self.blocked(c["id"], self.key(event), event)
         no, name = self._named(c["id"])
         if why:
             logger.info(f"{TAG} 模型选了「{c.get('name')}」，没发：{why}")
@@ -921,7 +946,7 @@ class ServeMod:
         key = self.key(event)
         path = None
         if pick:
-            why = self.blocked(pick, key)  # 放图之前紧挨着再查一次（模型回完到现在，同一个群可能已经发了一张）
+            why = self.blocked(pick, key, event)  # 放图之前紧挨着再查一次（模型回完到现在，同一个群可能已经发了一张 / 面板刚设了先别发）
             if why:
                 logger.info(f"{TAG} 放图之前又查了一次，这张不发了：{why}")
                 no, name = self._named(pick)
@@ -1051,7 +1076,8 @@ class ServeMod:
         self._stream_seen(False, why)
         self.stream_broken = why
         self.host.warn_once("stream_unused", f"{self._where(event)} {why}：字里的标记来不及擦、也补不了图 —— 之后流式的轮次先不给候选"
-                                             "（发「/表情包 体检」看；关掉 AstrBot 的流式输出最稳）", 86400)
+                                             f"（发「/表情包 体检」看；关掉 AstrBot 的「流式输出」最稳：{self.host.where('astrbot:provider_settings.streaming_response')}）",
+                            86400)
         if st.get("cands"):
             self.turn_more(event, "stream_nowrap", f"{why}：这一轮的标记可能原样发出去了")
         return True
@@ -1189,7 +1215,7 @@ class ServeMod:
                 self._yielded(event, y, c.get("name") or "")
                 return False
             key = self.key(event)
-            why = self.blocked(c["id"], key)
+            why = self.blocked(c["id"], key, event)
             path = None if why else self.host.file_path(self.lib.get(c["id"]))
             if path is None or MessageChain is None:
                 logger.info(f"{TAG} 模型选了「{c.get('name')}」，没发：{why or '图没了'}")

@@ -5,400 +5,240 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>鱼力max · 表情包懂你</title>
 <style>
-  :root { color-scheme: light; --bg:#ffffff; --fg:#1f2328; --muted:#656d76; --line:#e5e7eb; --card:#f6f8fa; --accent:#2563eb;
-          --good:#0ca30c; --warn:#fab219; --bad:#d03b3b; --badfg:#b42318; --chip:#eef2ff;
-          --wash-good:rgba(12,163,12,.10); --wash-warn:rgba(250,178,25,.18); --wash-bad:rgba(208,59,59,.10); --wash-acc:rgba(37,99,235,.08); }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { color-scheme: dark; --bg:#16181d; --fg:#e6e6e6; --muted:#9aa4b2; --line:#2c313a; --card:#1e2128;
-      --accent:#60a5fa; --badfg:#f87171; --chip:#1f2a44; --wash-good:rgba(12,163,12,.18); --wash-warn:rgba(250,178,25,.16);
-      --wash-bad:rgba(208,59,59,.20); --wash-acc:rgba(96,165,250,.12); }
-  }
-  html[data-theme="dark"] { color-scheme: dark; --bg:#16181d; --fg:#e6e6e6; --muted:#9aa4b2; --line:#2c313a; --card:#1e2128;
-    --accent:#60a5fa; --badfg:#f87171; --chip:#1f2a44; --wash-good:rgba(12,163,12,.18); --wash-warn:rgba(250,178,25,.16);
-    --wash-bad:rgba(208,59,59,.20); --wash-acc:rgba(96,165,250,.12); }
-  * { box-sizing:border-box; }
-  [hidden] { display:none !important; }
-  body { margin:0; padding:12px 16px 20px; background:var(--bg); color:var(--fg); font:14px/1.6 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; }
-  h2 { font-size:15px; margin:20px 0 8px; }
-  .muted { color:var(--muted); }
-  .small { font-size:12px; }
-  b { font-weight:600; }
-  button { font:inherit; font-size:12px; padding:3px 9px; border-radius:6px; border:1px solid var(--line); background:var(--bg); color:var(--fg);
-           cursor:pointer; margin:0 4px 3px 0; white-space:nowrap; }
-  button:hover { border-color:var(--accent); color:var(--accent); }
-  button:disabled { opacity:.5; cursor:default; }
-  button.warnbtn { border-color:var(--warn); }
-  input, select, textarea { font:inherit; font-size:13px; padding:3px 8px; border-radius:6px; border:1px solid var(--line); background:var(--bg); color:var(--fg); }
-  /* 顶栏 */
-  .top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 16px; padding-bottom:8px; border-bottom:1px solid var(--line); }
-  .top .name { font-size:16px; font-weight:600; }
-  .top .right { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
-  .switch { display:inline-flex; align-items:center; gap:6px; cursor:pointer; user-select:none; }
-  .switch input { width:16px; height:16px; margin:0; }
-  .off-word { color:var(--badfg); font-weight:600; }
-  /* 黄条、体检条、醒目提示 */
-  .ybar { margin:10px 0 0; padding:7px 12px; border-radius:8px; border:1px solid var(--warn); background:var(--wash-warn); }
-  .ybar button { margin:0 0 0 8px; }
-  .docbar { display:block; width:100%; text-align:left; margin:10px 0 0; padding:8px 12px; border-radius:8px; font-size:13px;
-            border:1px solid var(--line); border-left-width:4px; background:var(--card); color:var(--fg); white-space:normal; }
-  .docbar:hover { color:var(--fg); }
-  .docbar.bad { border-color:var(--bad); background:var(--wash-bad); }
-  .docbar.warn { border-color:var(--warn); background:var(--wash-warn); }
-  .docbar.good { border-color:var(--good); background:var(--wash-good); }
-  .alert { margin:8px 0 0; padding:7px 12px; border-radius:8px; border:1px solid var(--line); border-left-width:4px; }
-  .alert.error { border-color:var(--bad); background:var(--wash-bad); }
-  .alert.warn { border-color:var(--warn); background:var(--wash-warn); }
-  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; vertical-align:1px; background:var(--muted); }
-  .bad .dot, .st-error .dot { background:var(--bad); }
-  .warn .dot, .st-warn .dot { background:var(--warn); }
-  .good .dot, .st-ok .dot { background:var(--good); }
-  .st-tip .dot { background:var(--accent); }
-  .st-skip .dot { background:var(--muted); }
-  .st { white-space:nowrap; }
-  #err { color:var(--badfg); margin:8px 0 0; }
-  #err:empty { display:none; }
-  .msg { margin:8px 0 0; padding:6px 10px; border-radius:8px; border:1px solid var(--line); background:var(--wash-acc); word-break:break-word; }
-  .msg.bad { background:var(--wash-bad); border-color:var(--bad); }
-  /* 标签页 */
-  .tabs { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0 4px; }
-  .tabs button { font-size:13px; padding:4px 14px; border-radius:16px; margin:0; }
-  .tabs button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
-  .sec { display:none; }
-  .sec.on { display:block; }
-  /* 今天的数字卡片 */
-  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-top:10px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; min-width:0; }
-  .card .label { color:var(--muted); font-size:12px; }
-  .card .value { display:block; font-size:22px; font-weight:600; line-height:1.3; }
-  .card .sub { color:var(--muted); font-size:12px; word-break:break-word; }
-  .info { margin:6px 0 0; color:var(--muted); font-size:13px; }
-  .info b { color:var(--fg); font-weight:500; }
-  /* 表情包库 */
-  .toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:6px 0 8px; }
-  .toolbar input[type=search] { min-width:220px; flex:1 1 220px; }
-  .row { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin:6px 0; }
-  .row h2 { margin-right:auto; }
-  .confirm { margin:8px 0; padding:7px 12px; border-radius:8px; border:1px solid var(--warn); background:var(--wash-warn); word-break:break-word; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:10px; }
-  .stk { display:flex; gap:10px; border:1px solid var(--line); border-radius:10px; padding:10px; min-width:0; }
-  .stk.picked { border-color:var(--accent); background:var(--wash-acc); }
-  .stk .pic { flex:0 0 88px; height:88px; border-radius:8px; background:var(--card); border:1px solid var(--line); display:flex; align-items:center;
-              justify-content:center; overflow:hidden; color:var(--muted); font-size:12px; text-align:center; position:relative; }
-  .stk .pic img { max-width:100%; max-height:100%; display:block; }
-  .stk .pick { position:absolute; top:3px; left:3px; margin:0; }
-  .stk .body { min-width:0; flex:1; }
-  .stk .name { font-weight:600; word-break:break-word; }
-  .stk .no { color:var(--muted); font-weight:400; margin-right:4px; }
-  .stk .line { font-size:12px; color:var(--muted); word-break:break-word; }
-  .stk .line b { color:var(--fg); font-weight:500; }
-  .stk .ops { margin-top:6px; display:flex; flex-wrap:wrap; gap:2px; }
-  .stk .ops button { font-size:12px; padding:1px 8px; }
-  .edit label { display:block; font-size:12px; color:var(--muted); margin-top:4px; }
-  .edit input, .edit textarea { width:100%; }
-  .edit textarea { resize:vertical; min-height:44px; }
-  .tag { display:inline-block; padding:0 6px; border-radius:6px; font-size:12px; border:1px solid var(--line); white-space:nowrap; color:var(--muted);
-         background:var(--chip); margin:0 4px 2px 0; font-weight:400; }
-  .tag.ok { color:var(--good); border-color:var(--good); }
-  .tag.ban, .tag.reject { color:var(--badfg); border-color:var(--bad); }
-  .tag.wait, .tag.weak, .tag.pending { color:var(--fg); border-color:var(--warn); }
-  .tag.hand { color:var(--accent); border-color:var(--accent); }
-  .pager { display:flex; gap:8px; align-items:center; margin-top:10px; }
-  .empty { color:var(--muted); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
-  .list { display:flex; flex-direction:column; gap:6px; }
-  .item { border:1px solid var(--line); border-radius:10px; padding:6px 12px; font-size:13px; display:flex; flex-wrap:wrap; gap:2px 12px; align-items:baseline; }
-  .item .t { color:var(--muted); font-size:12px; }
-  .peers { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
-  .log { padding-left:18px; margin:0; }
-  .log li { margin:2px 0; word-break:break-word; }
-  /* 表格（窄屏横向滚动） */
-  .wrap { overflow-x:auto; border:1px solid var(--line); border-radius:10px; }
-  table { border-collapse:collapse; width:100%; }
-  .wrap > table { min-width:760px; }
-  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
-  th { color:var(--muted); font-weight:500; font-size:12px; background:var(--card); white-space:nowrap; }
-  tr:last-child td { border-bottom:none; }
-  td.n { font-variant-numeric:tabular-nums; white-space:nowrap; }
-  footer { margin-top:24px; padding-top:10px; border-top:1px solid var(--line); }
-  .sel { user-select:all; overflow-wrap:anywhere; word-break:break-all; }
+  /* 外壳（fishkit_panel.js）自带样式和颜色变量；这里只放本插件那几块用的 */
+  .sk-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:10px; margin:4px 0; }
+  .sk-card { display:flex; gap:10px; border:1px solid var(--fp-line); border-radius:10px; padding:10px; min-width:0; }
+  .sk-card.picked { border-color:var(--fp-acc); background:var(--fp-wash-acc); }
+  .sk-pic { flex:0 0 88px; height:88px; border-radius:8px; background:var(--fp-card); border:1px solid var(--fp-line); display:flex;
+            align-items:center; justify-content:center; overflow:hidden; color:var(--fp-muted); font-size:12px; text-align:center; position:relative; }
+  .sk-pic img { max-width:100%; max-height:100%; display:block; }
+  .sk-pick { position:absolute; top:3px; left:3px; margin:0; }
+  .sk-body { min-width:0; flex:1; }
+  .sk-name { font-weight:600; word-break:break-word; }
+  .sk-no { color:var(--fp-muted); font-weight:400; margin-right:4px; }
+  .sk-line { font-size:12px; color:var(--fp-muted); word-break:break-word; }
+  .sk-line b { color:var(--fp-fg); font-weight:500; }
+  .sk-ops { margin-top:6px; display:flex; flex-wrap:wrap; gap:2px; align-items:flex-start; }
+  .sk-ops button { padding:1px 8px; }
+  .sk-off { font-size:12px; margin-top:4px; }
+  .sk-off > summary { color:var(--fp-muted); }
+  .sk-off div { margin:2px 0 0 12px; }
+  .fp-tag.ok { color:var(--fp-good); border-color:var(--fp-good); }
+  .fp-tag.ban, .fp-tag.reject { color:var(--fp-badfg); border-color:var(--fp-bad); }
+  .fp-tag.wait, .fp-tag.weak, .fp-tag.pending { border-color:var(--fp-warn); }
+  .fp-tag.hand { color:var(--fp-acc); border-color:var(--fp-acc); }
+  .sk-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:6px 0 8px; }
+  .sk-bar input[type=search] { min-width:200px; flex:1 1 200px; }
+  .sk-filters { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 8px; }
+  .sk-filters button { border-radius:16px; margin:0; }
+  .sk-filters button.on { background:var(--fp-acc); border-color:var(--fp-acc); color:#fff; }
+  .sk-edit label { display:block; font-size:12px; color:var(--fp-muted); margin-top:4px; }
+  .sk-edit input, .sk-edit textarea { width:100%; }
+  .sk-edit textarea { resize:vertical; min-height:44px; }
+  .sk-log { padding-left:18px; margin:4px 0; }
+  .sk-log li { margin:2px 0; word-break:break-word; }
+  .sk-h { font-weight:600; margin:12px 0 4px; }
+  .sk-pager { display:flex; gap:8px; align-items:center; margin-top:10px; }
+  .sk-io { margin-top:16px; }
+  .sk-item { border:1px solid var(--fp-line); border-radius:10px; padding:6px 12px; margin:6px 0; display:flex; flex-wrap:wrap; gap:2px 12px; align-items:baseline; }
 </style>
 </head>
 <body>
-<header class="top">
-  <div><span class="name">鱼力max · 表情包懂你</span> <span id="ver" class="muted"></span></div>
-  <div class="right">
-    <label class="switch" title="默认关；刷新页面就关，开着 5 分钟后自动关"><input type="checkbox" id="full"> 显示完整号码</label>
-    <span id="ago" class="muted small">还没读到</span>
-  </div>
-</header>
-<div id="fullbar" class="ybar" hidden>正在显示完整号码，截图前记得关（<span id="fullleft">5:00</span> 后自动关）<button type="button" id="fulloff">现在关</button></div>
-<button type="button" id="docbar" class="docbar" hidden></button>
-<div id="alerts"></div>
-<div id="off" class="ybar" hidden>总开关关着：不收、不认、不给候选、不发图。</div>
-<div id="err" role="alert"></div>
-<div id="msg" class="msg" role="status" hidden></div>
-<div class="cards" id="cards"></div>
-
-<nav class="tabs" role="tablist">
-  <button type="button" role="tab" data-tab="o" class="on">总览</button>
-  <button type="button" role="tab" data-tab="l">表情包库</button>
-  <button type="button" role="tab" data-tab="t">最近几轮</button>
-  <button type="button" role="tab" data-tab="d">体检</button>
-  <button type="button" role="tab" data-tab="s">花费</button>
-  <button type="button" role="tab" data-tab="f">哪里不对</button>
-</nav>
-
-<section id="sec-o" class="sec on">
-  <p class="info">从群里真人怎么用表情包学它的意思；机器人回话时按聊天挑几张给模型看，它写「[表情包:编号]」就换成图发出去。</p>
-  <h2>现在的设置</h2>
-  <p class="info" id="cfg"></p>
-  <div class="peers" id="peers"></div>
-  <div class="list" id="yields"></div>
-  <p class="small muted" id="store"></p>
-  <h2>最近动静</h2>
-  <ul class="log" id="log"></ul>
-</section>
-
-<section id="sec-l" class="sec">
-  <div class="toolbar">
-    <input id="q" type="search" placeholder="搜名字、图上的字、意思（#12 按编号）" maxlength="40" autocomplete="off">
-    <select id="src" title="按来源筛">
-      <option value="">全部来源</option>
-      <option value="group">群里学的</option>
-      <option value="import">导入的</option>
-      <option value="take">管理员收的</option>
-      <option value="manual">人改过的</option>
-      <option value="seememe">看图懂梗认的</option>
-    </select>
-  </div>
-  <div class="tabs" id="stabs">
-    <button type="button" data-s="">全部</button>
-    <button type="button" data-s="ok">能发</button>
-    <button type="button" data-s="pending">待审</button>
-    <button type="button" data-s="wait">等着认</button>
-    <button type="button" data-s="weak" data-sub="unsure">把握不够</button>
-    <button type="button" data-s="weak" data-sub="nofile">原图没存着</button>
-    <button type="button" data-s="ban">禁用了</button>
-    <button type="button" data-s="reject">不收</button>
-    <button type="button" data-s="track">在跟踪</button>
-  </div>
-  <div class="row small" id="bulkbar">
-    <label><input type="checkbox" id="pickpage"> 全选这一页</label>
-    <span id="picked" class="muted">没选</span>
-    <button type="button" id="ban-picked" disabled>批量禁用</button>
-    <button type="button" id="unban-picked" disabled>批量解禁</button>
-    <button type="button" id="clear-picked" disabled>清空选择</button>
-    <button type="button" id="redo-weak" class="warnbtn" hidden>把握不够的批量重认</button>
-  </div>
-  <div class="confirm" id="confirm-row" hidden><span id="confirm-text"></span> <span id="confirm-left" class="muted"></span>
-    <button type="button" id="confirm">确认</button><button type="button" id="confirm-no">算了</button></div>
-  <p class="small muted" id="lib-head"></p>
-  <div class="grid" id="grid"></div>
-  <div class="pager"><button type="button" id="prev">上一页</button><span class="muted" id="pinfo"></span><button type="button" id="next">下一页</button></div>
-
-  <h2>导入</h2>
-  <p class="info">导入「表情包管理器」（meme_manager）格式的包：先把它的包文件夹（在 data/plugin_data/meme_manager/packs/ 下面）整个复制到
-  data/plugin_data/astrbot_plugin_fatfish_sticker/import_packs/ 下面（本插件只读写自己的数据目录，不去别的插件那里读）。分类名当名字、分类描述当意思，
-  不调模型、不花钱；截图、照片、字太多的照样挡掉，库里有的跳过，一次最多 300 张。先预览，60 秒内点「确认」才真导。</p>
-  <div class="row"><button type="button" id="packs">看看有哪些包</button>
-    <button type="button" id="ban-imported">导入的整批禁用</button><button type="button" id="unban-imported">导入的整批解禁</button></div>
-  <div class="list" id="packlist"></div>
-
-  <h2>导出</h2>
-  <p class="info">把「能发」的那些导出成「表情包管理器」（meme_manager）能导入的包（导出的文件里号码打码）。一张一个分类：分类描述是意思和一般什么时候发；
-  按意思归类：归成 30 类以内，分类描述是这一类里最常见的几条意思（图多时推荐：它每轮都把分类表拼进提示）。</p>
-  <div class="row"><button type="button" id="export">一张一个分类</button><button type="button" id="export-group">按意思归类（图多时推荐）</button></div>
-  <p class="info" id="export-hint"></p>
-</section>
-
-<section id="sec-t" class="sec">
-  <p class="small muted">每一轮回话为什么发了 / 没发（只在内存里，每个群最近 20 轮，重启清空；只记原因、编号、名字，不记群友说的话）。</p>
-  <div class="list" id="t-groups"></div>
-  <h2>最近几轮</h2>
-  <div class="wrap"><table id="t-rows"></table></div>
-</section>
-
-<section id="sec-d" class="sec">
-  <div class="row"><h2 id="d-head">体检</h2><button type="button" id="recheck">重新检查</button></div>
-  <p class="small muted">只读：不调模型、不连外网、不改任何设置。按 错误 → 警告 → 查不了 → 正常 排（提示放在正常的最前面）。</p>
-  <div class="wrap"><table id="d-items"></table></div>
-</section>
-
-<section id="sec-s" class="sec">
-  <p><b id="s-head">花费</b></p>
-  <div class="wrap"><table id="s-table"></table></div>
-  <p class="small muted" id="s-note"></p>
-</section>
-
-<section id="sec-f" class="sec">
-  <p class="small muted">症状 → 先看什么 → 改哪项（跟体检的「怎么改」、README「常见问题」是同一份）。面板不替你改配置，只写去哪改。</p>
-  <div class="wrap"><table id="f-table"></table></div>
-</section>
-
-<footer class="small">
-  <div>号码默认打码；面板只给 AstrBot 管理员看。</div>
-  <div class="muted">README：<span class="sel">github.com/Vegra85/astrbot_plugin_fatfish_sticker</span>（AstrBot 插件详情里也能看）·
-    反馈：在 GitHub 上提 issue（<span class="sel">github.com/Vegra85/astrbot_plugin_fatfish_sticker/issues</span>）—— 复制到浏览器里打开</div>
-</footer>
-
+<script src="fishkit_panel.js"></script>
 <script>
 (function () {
   "use strict";
-  var POLL = 15 * 1000;            // 15 秒轮询（标签页不在前台、正在操作、正在改词条时不刷）
-  var FULL_MS = 5 * 60 * 1000;     // 「显示完整号码」开 5 分钟自动关（不存：刷新页面就关）
-  var BRIDGE_WAIT = 50;            // 等桥最多 5 秒（50 × 100 毫秒）
-  var $ = function (id) { return document.getElementById(id); };
-  var api = null, tab = "o", busy = false, editing = "", lastOk = 0, full = false, fullUntil = 0;
-  var st = null, doc = null, spend = null, docAt = 0, spendAt = 0, seq = 0;
-  var filt = { state: "", sub: "", q: "", src: "", page: 0 };
-  var picked = {};                 // 选中的（id → true；翻页也留着，只在这个页面里）
-  var rowsById = {};               // 这一页的每一张（改词条时拿原来的字比对）
-  var pendingOp = null, confirmUntil = 0, qTimer = null;
+  // 鱼力max · 表情包懂你的面板：顶栏、状态块、体检明细（每一条带「去改」）、「这一阵」、花了多少、页脚、轮询、显示完整号码这些
+  // 都在共用的 fishkit_panel.js 里（统一做法十.2、十一），这里只画本插件自己的：
+  //   「这一阵」= 某个群 / 所有群 / 私聊「先别发表情包」、某个群 / 所有群「先别学新的」（后端 op hold / unhold，到点自己恢复）；
+  //   总览「最有用的那一块」= 最近学到的 4 张；「最近动静」折叠块；排查用（存档、看图模型）；
+  //   两个自己的页签：「表情包库」（搜索、筛选、改词条、批量、本群不发的撤掉、最下面收着导入 / 导出）、「最近几轮」（每一轮为什么发了 / 没发）。
+  // 不用浏览器存储；按钮只带 id / ref，页面上不靠原号码干活。
+  var STALE_MS = 14 * 1000;        // 表情包库筛过的那一页多久重读一次（外壳每 15 秒画一次）
   var KIND = { learn: "认好", reject: "不收", send: "发了", ban: "禁用", unban: "解禁", redo: "重新认", recall: "撤回", local: "只在原群发",
     unlocal: "各群都能发", pending: "待审", approve: "审过了", "import": "导入", take: "收", bansrc: "整批", optout: "别记我", optin: "可以记我",
-    gban: "本群不发", gunban: "本群能发", edit: "改词条", unmanual: "清掉人改的" };
+    gban: "本群不发", gunban: "本群能发", edit: "改词条", unmanual: "清掉人改的", conf: "改配置", hold: "这一阵" };
   var ORIGIN = { "import": "导入的", take: "管理员收的" };
+  var SRC = { seememe: "看图懂梗认的", "import": "导入的", take: "管理员收的", model: "", manual: "人改过的" };
   var FIELD = { name: "名字", text: "图上的字", meaning: "意思", usage: "一般用来" };
+  // 筛选按钮：[state, sub, 名字, 数从哪来]（数字写在按钮上：以前另有一行「能发 N · 待审 N …」，跟按钮重复）
+  var FILTERS = [["", "", "全部", ""], ["ok", "", "能发", "ok"], ["pending", "", "待审", "pending"], ["wait", "", "够人数了、排队认", "wait"],
+    ["weak", "unsure", "把握不够", "sub.unsure"], ["weak", "nofile", "原图没了、认不了", "sub.nofile"], ["ban", "", "禁用了", "ban"],
+    ["reject", "", "不收", "reject"], ["track", "", "见过、人数还不够", ""]];
+  // 表情包库：筛选、这一页、选中的、正在改的（都只在这一页里记）
+  var LB = { state: "", sub: "", q: "", src: "", page: 0, d: null, at: 0, loading: false, editing: "", picked: {}, el: null, qTimer: null };
 
-  function esc(s) {
-    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c];
-    });
+  function F() { return window.FishPanel; }
+  function esc(s) { return F().esc(s); }
+  function msgOf(e) { return e && e.message ? e.message : String(e || "出错了"); }
+  function filtered() { return !!(LB.state || LB.sub || LB.q || LB.src || LB.page); }
+  function filterBody() {        // 跟后端 state / action 的参数一样：做完一个操作，回的就是这一页
+    var b = { state: LB.state, page: LB.page, thumbs: 1 };
+    if (LB.sub) b.sub = LB.sub;
+    if (LB.q) b.q = LB.q;
+    if (LB.src) b.src = LB.src;
+    return b;
   }
-  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-  function msgOf(e) { return e && e.message ? e.message : String(e); }
-  function ago(t) {
-    if (!t) return "";
-    var s = Math.max(0, Math.floor(Date.now() / 1000 - t));
-    if (s < 60) return s + " 秒前";
-    if (s < 3600) return Math.floor(s / 60) + " 分钟前";
-    if (s < 86400) return Math.floor(s / 3600) + " 小时前";
-    return Math.floor(s / 86400) + " 天前";
+  function sameFilter(d) {
+    return !!d && (d.list_state || "") === LB.state && (d.sub || "") === LB.sub && (d.q || "") === LB.q && (d.src || "") === LB.src &&
+      Number(d.page || 0) === LB.page && d.thumbs !== false;
   }
-  function fmt(n) {
-    n = Number(n) || 0;
-    if (n >= 1e8) return (n / 1e8).toFixed(1).replace(/\.0$/, "") + "亿";
-    if (n >= 1e4) return (n / 1e4).toFixed(1).replace(/\.0$/, "") + "万";
-    if (n >= 1e3) return (n / 1e3).toFixed(1).replace(/\.0$/, "") + "千";
-    return String(n);
-  }
-  function showErr(t) { $("err").textContent = t || ""; }
-  function toast(t, bad) {
-    var m = $("msg");
-    if (!t) { m.hidden = true; return; }
-    m.textContent = t;
-    m.className = "msg" + (bad ? " bad" : "");
-    m.hidden = false;
-  }
-  function where(x) {            // 「群#k3fa」；完整号码开着、后端给了 raw →「群 12345（群#k3fa）」
-    if (full && x && x.raw) return (String(x.ref || "").indexOf("u:") === 0 ? "私聊 " : "群 ") + esc(x.raw) + ' <span class="muted">' + esc(x.where || x.show || "") + "</span>";
+  function where(x) {            // 「群#k3fa」；完整号码开着、后端给了 raw →「群 号码（群#k3fa）」
+    if (F().full && x && x.raw) {
+      return (String(x.ref || "").indexOf("u:") === 0 ? "私聊 " : "群 ") + esc(x.raw) + ' <span class="fp-muted">' + esc(x.where || x.show || "") + "</span>";
+    }
     return esc((x && (x.where || x.show)) || "");
   }
+  function pic(r) {
+    if (r.thumb) return '<img alt="" src="' + esc(r.thumb) + '">';
+    if (r.state === "reject") return "不收的图<br>不留";
+    return r.file ? "缩略图<br>没读到" : "还没存图";
+  }
+  function pick(o, path) {       // 「sub.unsure」→ o.sub.unsure
+    return String(path || "").split(".").reduce(function (v, k) { return v && typeof v === "object" ? v[k] : undefined; }, o);
+  }
 
-  // ───────── 顶栏、体检条、醒目提示 ─────────
-  function renderTop(d) {
-    $("ver").innerHTML = esc("v" + (d.version || "?") + " · AstrBot " + (d.astrbot || "?") + " · 总开关：") +
-      (d.enabled === false ? '<span class="off-word">关</span>' : "开");
-    $("off").hidden = d.enabled !== false;
-    var b = $("docbar"), dd = d.doctor, s, top, cls, text;
-    b.hidden = false;
-    if (!dd) {
-      b.className = "docbar";
-      b.innerHTML = '<span class="dot"></span><b>体检</b> 还没跑完 <span class="muted">（点开去体检页查一次）</span>';
-    } else {
-      s = dd.summary || {};
-      top = (dd.top || [])[0];
-      if (s.error) {
-        cls = "bad";
-        text = s.error + " 项错误" + (top ? "：" + top.title : "") + (s.warn ? "；另有 " + s.warn + " 项警告" : "");
-      } else if (s.warn) {
-        cls = "warn";
-        text = s.warn + " 项警告" + (top ? "：" + top.title : "");
-      } else {
-        cls = "good";
-        text = "体检全过" + (s.tip ? "（" + s.tip + " 项提示）" : "");
-      }
-      b.className = "docbar " + cls;
-      b.innerHTML = '<span class="dot"></span><b>体检</b> ' + esc(text) + ' <span class="muted">（' + esc(ago(dd.at)) + "查的，点开看）</span>";
+  // ───── 「最有用的那一块」：最近学到的 4 张（把握这类数在「表情包库」里看）─────
+  function renderMain(el, st, P) {
+    var rec = st.recent || [], cf = st.config || {};
+    if (!rec.length) {
+      el.innerHTML = '<div class="fp-empty">还没学到表情包：群里同一张被 ' + esc(cf.min_people || 2) + " 个不同的人发过才会认（发「/表情包 统计」看进度）。" +
+        "不想等：在「表情包库」页签最下面导入表情包管理器的包，或者管理员回复一张图发「/表情包 收」。" +
+        (st.enabled === false ? "（插件的「开启」关着：什么都不收、不发）" : "") + "</div>";
+      return;
     }
-    $("alerts").innerHTML = (d.alerts || []).map(function (a) {
-      return '<div class="alert ' + (a.level === "error" ? "error" : "warn") + '">' + esc(a.text) + "</div>";
-    }).join("");
+    el.innerHTML = '<div class="sk-grid">' + rec.slice(0, 4).map(function (r) {
+      var src = SRC[r.src] || ORIGIN[r.origin] || "";
+      var tags = '<span class="fp-tag ' + esc(r.state) + '">' + esc(r.state_name) + "</span>" + (src ? '<span class="fp-tag">' + esc(src) + "</span>" : "");
+      var lines = [];
+      if (r.meaning) lines.push("意思：<b>" + esc(r.meaning) + "</b>");
+      if (r.usage) lines.push("一般用来：" + esc(r.usage));
+      lines.push(esc(P.ago(r.t)) + "认的 · " + esc(r.people) + " 个人用过 · 机器人发过 " + esc(r.sent) + " 次");
+      var ops = r.state === "ban" ? P.btn("解禁", { op: "unban", id: r.id }) : P.btn("禁用（所有群）", { op: "ban", id: r.id });
+      return '<div class="sk-card"><div class="sk-pic">' + pic(r) + '</div><div class="sk-body"><div class="sk-name"><span class="sk-no">' +
+        (r.no ? "#" + esc(r.no) : "") + "</span>" + esc(r.name || "（还没名字）") + "</div><div>" + tags + "</div>" +
+        lines.map(function (x) { return '<div class="sk-line">' + x + "</div>"; }).join("") + '<div class="sk-ops">' + ops + "</div></div></div>";
+    }).join("") + "</div>" + '<div class="fp-small fp-muted">全部的、改名字和意思、导入导出：「表情包库」页签。</div>';
   }
 
-  // ───────── 今天的数字 ─────────
-  function card(label, value, sub) {
-    return '<div class="card"><div class="label">' + esc(label) + '</div><span class="value">' + esc(value) + "</span>" +
-      (sub ? '<div class="sub">' + esc(sub) + "</div>" : "") + "</div>";
-  }
-  function renderCards(d) {
-    var c = d.counts || {}, t = c.today || {}, cf = d.config || {}, sp = d.spend_today || {}, a = sp.learn || {}, m = sp.learn_manual || {};
-    var sub = c.sub || {};
-    $("cards").innerHTML =
-      card("库里能发的", fmt(c.ok || 0) + " 张", "一共跟踪 " + fmt(c.total || 0) + " 张" + (sub.nofile ? "；原图没存着 " + sub.nofile + " 张" : "")) +
-      card("等着认", fmt(c.wait || 0) + " 张", (sub.unsure ? "把握不够 " + sub.unsure + " 张；" : "") + "有名额了接着认") +
-      card("待审", fmt(c.pending || 0) + " 张", cf.review === "off" ? "「认好的图先审再发」没开" : "点「通过」才发（上限 " + (cf.pending_max || 50) + " 张）") +
-      card("今天认了", (t.learned || 0) + " / " + (cf.daily == null ? "-" : cf.daily), "还能认 " + (c.quota_left == null ? "-" : c.quota_left) + " 张；看图懂梗认过的不占名额") +
-      card("今天调看图模型", (a.calls || 0) + " / " + (a.cap == null ? "-" : a.cap) + " 次",
-        (m.calls ? "另有面板重新认 " + m.calls + " 次；" : "") + (a.fail ? "没成 " + a.fail + " 次（不扣名额）；" : "") +
-        (sp.breaker_until ? "连续出错，先歇一会儿" : "到上限就排到明天")) +
-      card("今天机器人发了", fmt(t.sent || 0) + " 张", t.offered ? "给过候选 " + t.offered + " 轮" : "") +
-      card("今天真人发表情包", fmt(t.seen || 0) + " 次", t.learned ? "" : "两个以上的人发过同一张才认");
+  // ───── 折叠块：最近动静 ─────
+  function renderLog(el, st, P) {
+    var log = st.log || [];
+    el.innerHTML = log.length ? '<ul class="sk-log">' + log.map(function (x) {
+      return '<li><span class="fp-muted">' + esc(P.ago(x.t)) + '</span> <span class="fp-tag">' + esc(KIND[x.kind] || x.kind) + "</span>" + esc(x.text) + "</li>";
+    }).join("") + "</ul>" : '<div class="fp-empty">还没有动静。</div>';
   }
 
-  // ───────── 总览 ─────────
-  function renderOverview(d) {
-    var c = d.counts || {}, cf = d.config || {}, r = cf.rules || {};
-    var gs = d.groups || {}, gn = Number(gs.n || 0);
-    var gl = (gs.items || []).map(function (x) { return full && x.raw ? "群 " + x.raw : x.show; }).join("、");
-    var scope = { group_plus_common: "本群用过的 + 通用的", all: "所有群共用", group_only: "只发本群用过的" }[cf.scope] || cf.scope || "";
-    $("cfg").innerHTML = (gn ? "只在 <b>" + esc(gn) + "</b> 个群里开" + (gl ? "（" + esc(gl) + "）" : "") : "<b>所有群</b>") +
-      " · <b>" + esc(cf.min_people) + "</b> 个人用过才认 · 每天最多认 <b>" + esc(cf.daily) + "</b> 张 · 看图模型：<b>" +
-      esc(d.vision || ("没有（" + (d.vision_how || "认不了") + "；只能用看图懂梗认过的）")) + "</b>" +
-      " · 每轮候选 <b>" + esc(cf.cands) + "</b> 张 · 同一张 <b>" + esc(cf.cooldown_min) + "</b> 分钟内不再给 · 每个群 <b>" + esc(cf.rate_window_min) +
-      "</b> 分钟最多发 <b>" + esc(cf.rate_max || "不限") + "</b> 张 · 范围：<b>" + esc(scope) + "</b> · 私聊" + (cf.private ? "也发" : "不发") +
-      " · 不收：截图" + (r.screenshot === false ? "（关）" : "") + "、字太多" + (r.text === false ? "（关）" : "") + "、照片" + (r.photo === false ? "（关）" : "") +
-      " · 别人家的 AI 发的" + (cf.skip_ai === false ? "也算" : "不算") + " · 认好的图" + ({ off: "不审", unsure: "拿不准的先审", all: "全部先审" }[cf.review] || "不审") +
-      (c.optout ? " · " + esc(c.optout) + " 个人说了「别记我」" : "");
-    $("peers").innerHTML = (d.peers || []).map(function (p) {
-      return '<span class="tag' + (p.on ? " ok" : "") + '">' + (p.on ? "装了 " : "没装 ") + esc(p.label) + "</span>";
-    }).join("");
-    $("yields").innerHTML = (d.yields || []).map(function (y) {
-      return '<div class="item"><span><b>' + esc(y.label) + "</b>：" + esc(y.what) + '</span><span class="t">去它那边关：' + esc(y.where) + "</span></div>";
-    }).join("");
-    var sh = d.store || {};
-    $("store").textContent = [sh.library ? "表情包库：" + sh.library : "", sh.state ? "账本：" + sh.state : ""].filter(Boolean).join("；");
-    $("log").innerHTML = (d.log || []).map(function (x) {
-      return '<li><span class="muted">' + esc(ago(x.t)) + '</span> <span class="tag">' + esc(KIND[x.kind] || x.kind) + "</span>" + esc(x.text) + "</li>";
-    }).join("") || '<li class="muted">还没有动静。</li>';
+  // ───── 排查用：存档、看图模型 ─────
+  function renderDebug(el, st, P) {
+    var sh = st.store || {}, c = st.counts || {};
+    var rows = [
+      ["看图模型", st.vision || ("没有（" + (st.vision_how || "认不了") + "；只能用看图懂梗认过的）：体检明细里那一条能直接选")],
+      ["表情包库（library.json）", sh.library || "正常"],
+      ["认图的账（state.json）", sh.state || "正常"],
+      ["一共跟踪", P.fmt(c.total || 0) + " 张（能发 " + P.fmt(c.ok || 0) + " · 排队认 " + P.fmt(c.wait || 0) + " · 禁用 " + P.fmt(c.ban || 0) + " · 不收 " + P.fmt(c.reject || 0) + "）"]
+    ];
+    if (c.optout) rows.push(["说了「别记我」的", c.optout + " 个人"]);
+    el.innerHTML = P.table([], rows) +
+      '<div class="fp-small fp-muted">每一轮为什么没发：「最近几轮」页签；想知道一句话会挑哪几张：群里发「/表情包 试 一句话」。</div>';
   }
 
-  // ───────── 表情包库 ─────────
-  function opBtn(op, id, label, extra) {
-    return '<button type="button" data-op="' + esc(op) + '" data-id="' + esc(id) + '"' + (extra || "") + ">" + esc(label) + "</button>";
+  // ───── 页签：最近几轮 ─────
+  function renderTurns(el, st, P) {
+    var tv = st.turns || {}, rows = tv.rows || [];
+    var groups = (tv.groups || []).map(function (g) {
+      return '<div class="sk-item"><b>' + where(g) + "</b><span>" + esc(g.brief || "") + "</span></div>";
+    }).join("");
+    el.innerHTML = P.help("每一轮回话为什么发了 / 没发：只在内存里，每个群最近 20 轮，重启清空；只记原因、编号、名字，不记群友说的话。", { key: "_turns_help" }) +
+      (groups || '<div class="fp-empty">这次运行里还没有回话轮次。</div>') +
+      '<div class="sk-h">一轮一轮的</div>' +
+      P.table(["时间", "在哪", "结果", "说明", "那张"], rows.map(function (r) {
+        var lv = r.kind === "sent" ? "ok" : (r.kind === "offer" ? "info" : "skip");
+        return [P.ago(r.t), { html: where(r) }, { html: '<span class="fp-dot ' + lv + '"></span>' + esc(r.label || r.code) }, r.text,
+          r.no ? "#" + r.no + (r.name ? "「" + r.name + "」" : "") : (r.n ? r.n + " 张候选" : "")];
+      }), { empty: "还没有。" });
+  }
+
+  // ───── 页签：表情包库 ─────
+  function libHtml(P) {
+    return '<div class="sk-bar"><input class="sk-q" type="search" placeholder="搜名字、图上的字、意思（#12 按编号）" maxlength="40" autocomplete="off">' +
+      '<select class="sk-src" title="按来源筛"><option value="">全部来源</option><option value="group">群里学的</option><option value="import">导入的</option>' +
+      '<option value="take">管理员收的</option><option value="manual">人改过的</option><option value="seememe">看图懂梗认的</option></select></div>' +
+      '<div class="sk-filters">' + FILTERS.map(function (x) {
+        return '<button type="button" data-sk-filter="' + x[0] + '" data-sk-sub="' + x[1] + '" data-sk-name="' + esc(x[2]) + '" data-sk-count="' + x[3] + '">' + esc(x[2]) + "</button>";
+      }).join("") + "</div>" +
+      '<div class="sk-bar fp-small"><label><input type="checkbox" class="sk-pickpage"> 全选这一页</label><span class="sk-picked fp-muted">没选</span>' +
+      '<button type="button" data-sk-bulk="ban" disabled>批量禁用（所有群）</button><button type="button" data-sk-bulk="unban" disabled>批量解禁</button>' +
+      '<button type="button" data-sk-bulk="clear" disabled>清空选择</button><button type="button" data-sk-bulk="redo_weak" hidden>把握不够的批量重认</button></div>' +
+      '<div class="fp-small fp-muted sk-head"></div><div class="sk-list"></div>' +
+      '<div class="sk-pager"><button type="button" data-sk-page="-1">上一页</button><span class="fp-muted sk-pinfo"></span><button type="button" data-sk-page="1">下一页</button></div>' +
+      '<details class="fp-sub sk-io"><summary>导入、导出（表情包管理器的包）</summary>' +
+      '<div class="sk-h">导入</div>' +
+      P.help("导入「表情包管理器」（meme_manager）格式的包：先把它的包文件夹（在 data/plugin_data/meme_manager/packs/ 下面）整个复制到 " +
+        "data/plugin_data/astrbot_plugin_fatfish_sticker/import_packs/ 下面（本插件只读写自己的数据目录）。分类名当名字、分类描述当意思，不调模型、不花钱；" +
+        "截图、照片、字太多的照样挡掉，库里有的跳过，一次最多 300 张。先预览，60 秒内点「确认导入」才真导。", { key: "_import_help", title: "怎么导 ▸" }) +
+      '<div class="sk-bar"><button type="button" data-sk-packs="1">看看有哪些包</button><button type="button" data-sk-bansrc="1">导入的整批禁用</button>' +
+      '<button type="button" data-sk-bansrc="0">导入的整批解禁</button></div><div class="sk-packs"></div>' +
+      '<div class="sk-h">导出</div>' +
+      P.help("把「能发」的那些导出成「表情包管理器」能导入的包（导出的文件里号码打码）。一张一个分类：分类描述是意思和一般什么时候发；" +
+        "按意思归类：归成 30 类以内（图多时推荐：它每轮都把分类表拼进提示）。", { key: "_export_help", title: "两种有什么不一样 ▸" }) +
+      '<div class="sk-bar"><button type="button" data-sk-export="each">一张一个分类</button><button type="button" data-sk-export="group">按意思归类（图多时推荐）</button></div>' +
+      '<div class="fp-small fp-muted sk-exhint"></div></details>';
+  }
+
+  function libData() { var P = F(); return filtered() ? LB.d : P.st; }
+  function libLoad(force) {
+    var P = F();
+    if (!P.api || LB.loading) return;
+    if (!filtered()) { LB.d = null; drawLib(); return; }
+    if (!force && LB.d && sameFilter(LB.d) && Date.now() - LB.at < STALE_MS) return;
+    LB.loading = true;
+    var params = filterBody();
+    if (P.full) params.full = 1;
+    P.api.apiGet("state", params).then(function (d) {
+      LB.loading = false;
+      if (d && d.counts && sameFilter(d)) { LB.d = d; LB.at = Date.now(); }
+      drawLib();
+    }).catch(function (e) {
+      LB.loading = false;
+      P.toast("读不到表情包库：" + msgOf(e), true);
+    });
+  }
+  function opBtn(op, id, label, on) {
+    return '<button type="button" data-sk-op="' + esc(op) + '" data-sk-id="' + esc(id) + '"' + (on == null ? "" : ' data-sk-on="' + (on ? 1 : 0) + '"') + ">" + esc(label) + "</button>";
   }
   function editForm(r, ed) {
     var lim = (ed && ed.limits) || { name: 20, text: 80, meaning: 60, usage: 60 };
     var one = function (k, multi) {
       var v = esc(r[k] || "");
       return "<label>" + esc(FIELD[k]) + "（最多 " + esc(lim[k]) + " 个字）" + (multi ?
-        '<textarea data-f="' + k + '" maxlength="' + esc(lim[k]) + '">' + v + "</textarea>" :
-        '<input data-f="' + k + '" maxlength="' + esc(lim[k]) + '" value="' + v + '">') + "</label>";
+        '<textarea data-sk-f="' + k + '" maxlength="' + esc(lim[k]) + '">' + v + "</textarea>" :
+        '<input data-sk-f="' + k + '" maxlength="' + esc(lim[k]) + '" value="' + v + '">') + "</label>";
     };
-    return '<div class="edit" data-edit="' + esc(r.id) + '">' + one("name") + one("text") + one("meaning", true) + one("usage") +
-      '<div class="small muted">改过的这几项，以后重新认、用看图懂梗的词条时都保留；把握至少记 ' + esc((ed && ed.conf) || 60) + "。</div>" +
-      '<div class="ops"><button type="button" data-save="' + esc(r.id) + '">保存</button><button type="button" data-cancel="1">取消</button></div></div>';
+    return '<div class="sk-edit" data-sk-edit="' + esc(r.id) + '">' + one("name") + one("text") + one("meaning", true) + one("usage") +
+      '<div class="fp-small fp-muted">改过的这几项，以后重新认、用看图懂梗认过的时都保留；把握至少记 ' + esc((ed && ed.conf) || 60) + "。</div>" +
+      '<div class="sk-ops"><button type="button" data-sk-save="' + esc(r.id) + '">保存</button><button type="button" data-sk-cancel="1">取消</button></div></div>';
   }
-  function stickerCard(r, ed) {
-    var pic = r.thumb ? '<img alt="" src="' + esc(r.thumb) + '">' : (r.state === "reject" ? "不收的图<br>不留" : (r.file ? "缩略图<br>没读到" : "还没存图"));
-    var on = !!picked[r.id];
-    var head = '<div class="pic"><input type="checkbox" class="pick" data-pick="' + esc(r.id) + '"' + (on ? " checked" : "") + ' title="选中（批量禁用 / 解禁 / 重认）">' + pic + "</div>";
-    if (editing === r.id) return '<div class="stk' + (on ? " picked" : "") + '">' + head + '<div class="body"><div class="name"><span class="no">' +
-      (r.no ? "#" + esc(r.no) : "") + "</span>改词条</div>" + editForm(r, ed) + "</div></div>";
-    var tags = ['<span class="tag ' + esc(r.state) + '">' + esc(r.state_name) + "</span>"];
-    if ((r.manual || []).length) tags.push('<span class="tag hand">人改过：' + esc(r.manual.map(function (k) { return FIELD[k] || k; }).join("、")) + "</span>");
-    if (r.queued && (r.state === "weak" || r.state === "wait")) tags.push('<span class="tag">排着认</span>');
-    if (r.local) tags.push('<span class="tag">只在原群发</span>');
-    if (ORIGIN[r.origin]) tags.push('<span class="tag">' + esc(ORIGIN[r.origin]) + "</span>");
+  function offBlock(r) {         // 群主 / 群管理员在群里「/表情包 禁」关掉的：哪几个群、一个个撤（面板按 AstrBot 管理员算）
+    var off = r.off || [];
+    if (!off.length) return "";
+    return '<details class="sk-off"><summary>' + esc(off.length) + " 个群里不发（群主 / 群管理员在群里关的）</summary>" + off.map(function (g) {
+      return "<div>" + where(g) + ' <button type="button" class="mini" data-sk-gunban="' + esc(g.ref) + '" data-sk-id="' + esc(r.id) + '">这个群能发了</button></div>';
+    }).join("") + "</details>";
+  }
+  function libCard(r, ed, P) {
+    var on = !!LB.picked[r.id];
+    var head = '<div class="sk-pic"><input type="checkbox" class="sk-pick" data-sk-pick="' + esc(r.id) + '"' + (on ? " checked" : "") +
+      ' title="选中（批量禁用 / 解禁 / 重认）">' + pic(r) + "</div>";
+    if (LB.editing === r.id) {
+      return '<div class="sk-card' + (on ? " picked" : "") + '">' + head + '<div class="sk-body"><div class="sk-name"><span class="sk-no">' +
+        (r.no ? "#" + esc(r.no) : "") + "</span>改词条</div>" + editForm(r, ed) + "</div></div>";
+    }
+    var tags = ['<span class="fp-tag ' + esc(r.state) + '">' + esc(r.state_name) + "</span>"];
+    if ((r.manual || []).length) tags.push('<span class="fp-tag hand">人改过：' + esc(r.manual.map(function (k) { return FIELD[k] || k; }).join("、")) + "</span>");
+    if (r.queued && (r.state === "weak" || r.state === "wait")) tags.push('<span class="fp-tag">排着认</span>');
+    if (r.local) tags.push('<span class="fp-tag">只在原群发</span>');
+    if (ORIGIN[r.origin]) tags.push('<span class="fp-tag">' + esc(ORIGIN[r.origin]) + "</span>");
     var lines = [];
     if (r.text) lines.push("字：<b>「" + esc(r.text) + "」</b>");
     if (r.meaning) lines.push("意思：<b>" + esc(r.meaning) + "</b>");
@@ -408,379 +248,217 @@
     if (r.reject) lines.push("不收（" + esc(r.reject_by) + "）：<b>" + esc(r.reject) + "</b>");
     if (r.review_why) lines.push("先审的原因：" + esc(r.review_why));
     lines.push(esc(r.people) + " 个人用过 " + esc(r.uses) + " 次（" + esc(r.groups) + " 个群）· 机器人发过 " + esc(r.sent) + " 次" +
-      (r.conf ? " · 把握 " + esc(r.conf) : "") + (r.src === "seememe" ? " · 来自看图懂梗" : "") + (r.fails ? " · 今天认失败 " + esc(r.fails) + " 次" : "") +
-      (r.off_groups ? " · " + esc(r.off_groups) + " 个群里不发" : ""));
-    var ops = [];
+      (r.conf ? " · 把握 " + esc(r.conf) : "") + (r.src === "seememe" ? " · 来自看图懂梗" : "") + (r.fails ? " · 今天认失败 " + esc(r.fails) + " 次" : ""));
+    var ops = [], more = [];
     if (r.state === "pending") { ops.push(opBtn("approve", r.id, "通过（能发）")); ops.push(opBtn("decline", r.id, "不收")); }
-    if (r.state !== "reject") ops.push('<button type="button" data-editbtn="' + esc(r.id) + '">改</button>');
+    if (r.state !== "reject") ops.push('<button type="button" data-sk-editbtn="' + esc(r.id) + '">改</button>');
     if (r.state !== "reject" && r.state !== "track") {
-      ops.push(r.state === "ban" ? opBtn("unban", r.id, "解禁") : opBtn("ban", r.id, "禁用"));
-      ops.push(r.local ? opBtn("local", r.id, "各群都能发", ' data-on="0"') : opBtn("local", r.id, "只在原群发", ' data-on="1"'));
+      ops.push(r.state === "ban" ? opBtn("unban", r.id, "解禁") : opBtn("ban", r.id, "禁用（所有群）"));
+      more.push(r.local ? opBtn("local", r.id, "各群都能发", false) : opBtn("local", r.id, "只在原群发", true));
     }
-    if (r.state !== "track") ops.push(opBtn("redo", r.id, "重新认"));
-    if ((r.manual || []).length) ops.push(opBtn("clear_manual", r.id, "清掉人改的"));
-    return '<div class="stk' + (on ? " picked" : "") + '">' + head + '<div class="body">' +
-      '<div class="name"><span class="no">' + (r.no ? "#" + esc(r.no) : "") + "</span>" + esc(r.name || "（还没名字）") + "</div>" +
-      "<div>" + tags.join("") + "</div>" + lines.map(function (x) { return '<div class="line">' + x + "</div>"; }).join("") +
-      '<div class="ops">' + ops.join("") + "</div></div></div>";
+    if (r.state !== "track") more.push(opBtn("redo", r.id, "重新认"));
+    if ((r.manual || []).length) more.push(opBtn("clear_manual", r.id, "清掉人改的"));
+    return '<div class="sk-card' + (on ? " picked" : "") + '">' + head + '<div class="sk-body"><div class="sk-name"><span class="sk-no">' +
+      (r.no ? "#" + esc(r.no) : "") + "</span>" + esc(r.name || "（还没名字）") + "</div><div>" + tags.join("") + "</div>" +
+      lines.map(function (x) { return '<div class="sk-line">' + x + "</div>"; }).join("") + offBlock(r) +
+      '<div class="sk-ops">' + ops.join("") + (more.length ? P.menu(more.join(""), { key: "m:" + r.id }) : "") + "</div></div></div>";
   }
-  function pickedIds() { return Object.keys(picked).filter(function (k) { return picked[k]; }); }
-  function renderBulk() {
-    var ids = pickedIds(), n = ids.length, sub = ((st && st.counts) || {}).sub || {};
-    $("picked").textContent = n ? "选了 " + n + " 张（翻页也留着）" : "没选";
-    $("ban-picked").disabled = $("unban-picked").disabled = $("clear-picked").disabled = !n;
-    var rb = $("redo-weak");
+  function pickedIds() { return Object.keys(LB.picked).filter(function (k) { return LB.picked[k]; }); }
+  function drawBulk() {
+    var el = LB.el, d = libData();
+    if (!el) return;
+    var ids = pickedIds(), n = ids.length, sub = ((d && d.counts) || {}).sub || {};
+    el.querySelector(".sk-picked").textContent = n ? "选了 " + n + " 张（翻页也留着）" : "没选";
+    Array.prototype.forEach.call(el.querySelectorAll('[data-sk-bulk="ban"],[data-sk-bulk="unban"],[data-sk-bulk="clear"]'), function (b) { b.disabled = !n; });
+    var rb = el.querySelector('[data-sk-bulk="redo_weak"]');
     rb.hidden = !(sub.unsure > 0);
     rb.textContent = n ? "选中的里把握不够的批量重认" : "把握不够的批量重认（" + (sub.unsure || 0) + " 张）";
-    var rows = (st && st.list) || [];
-    $("pickpage").checked = rows.length > 0 && rows.every(function (r) { return picked[r.id]; });
+    var rows = (d && d.list) || [];
+    el.querySelector(".sk-pickpage").checked = rows.length > 0 && rows.every(function (r) { return LB.picked[r.id]; });
   }
-  function renderLib(d) {
+  function drawLib() {
+    var el = LB.el, d = libData(), P = F();
+    if (!el) return;
+    var c = (d && d.counts) || (P.st && P.st.counts) || {};
+    Array.prototype.forEach.call(el.querySelectorAll("[data-sk-filter]"), function (b) {
+      b.classList.toggle("on", b.getAttribute("data-sk-filter") === LB.state && (b.getAttribute("data-sk-sub") || "") === LB.sub);
+      var path = b.getAttribute("data-sk-count"), n = path ? pick(c, path) : null;
+      b.textContent = b.getAttribute("data-sk-name") + (n != null ? " " + n : "");
+    });
+    if (!d) { el.querySelector(".sk-list").innerHTML = '<div class="fp-empty">正在读……</div>'; return; }
     var rows = d.list || [], ed = d.edit || {};
-    rowsById = {};
-    rows.forEach(function (r) { rowsById[r.id] = r; });
-    Array.prototype.forEach.call(document.querySelectorAll("#stabs button"), function (b) {
-      b.classList.toggle("on", b.dataset.s === filt.state && (b.dataset.sub || "") === filt.sub);
-    });
-    var c = d.counts || {}, sub = c.sub || {};
-    $("lib-head").textContent = (filt.q ? "搜「" + filt.q + "」：找到 " + (d.total || 0) + " 张。" : "") +
-      "能发 " + (c.ok || 0) + " · 待审 " + (c.pending || 0) + " · 等着认 " + (c.wait || 0) + " · 把握不够 " + (sub.unsure || 0) + " · 原图没存着 " +
-      (sub.nofile || 0) + " · 禁用 " + (c.ban || 0) + " · 不收 " + (c.reject || 0) + "（导入的 " + ((c.src || {})["import"] || 0) + " 张）";
-    $("grid").innerHTML = rows.map(function (r) { return stickerCard(r, ed); }).join("") || '<div class="empty">' +
-      (filt.q ? "没搜到。换个词试试（名字、图上的字、意思都能搜）。" : (filt.state === "" && !filt.src ? "还没有。群里有表情包被两个以上的人发过，就会出现在这里；也可以在下面导入。" : "这一类现在没有。")) + "</div>";
+    el.querySelector(".sk-head").textContent = LB.q ? "搜「" + LB.q + "」：找到 " + (d.total || 0) + " 张。" : "";
+    el.querySelector(".sk-list").innerHTML = rows.length ? '<div class="sk-grid">' + rows.map(function (r) { return libCard(r, ed, P); }).join("") + "</div>" :
+      '<div class="fp-empty">' + (LB.q ? "没搜到。换个词试试（名字、图上的字、意思都能搜）。" :
+        (!LB.state && !LB.src ? "还没有。群里有表情包被两个以上的人发过，就会出现在这里；也可以在最下面「导入、导出」里导入。" : "这一类现在没有。")) + "</div>";
     var pages = Math.max(1, Math.ceil((d.total || 0) / (d.page_size || 40)));
-    $("pinfo").textContent = "第 " + ((d.page || 0) + 1) + " / " + pages + " 页（" + (d.total || 0) + " 张）";
-    $("prev").disabled = (d.page || 0) <= 0;
-    $("next").disabled = (d.page || 0) + 1 >= pages;
+    el.querySelector(".sk-pinfo").textContent = "第 " + ((d.page || 0) + 1) + " / " + pages + " 页（" + (d.total || 0) + " 张）";
+    el.querySelector('[data-sk-page="-1"]').disabled = (d.page || 0) <= 0;
+    el.querySelector('[data-sk-page="1"]').disabled = (d.page || 0) + 1 >= pages;
     var cf = d.config || {};
-    $("export-hint").textContent = (c.ok || 0) > (cf.export_warn || 60) ?
-      "能发的有 " + c.ok + " 张：一张一个分类会撑大 meme_manager 每轮的提示，建议选「按意思归类」。" : "";
-    renderBulk();
+    el.querySelector(".sk-exhint").textContent = (c.ok || 0) > (cf.export_warn || 60) ?
+      "能发的有 " + c.ok + " 张：一张一个分类会撑大表情包管理器每轮的提示，建议选「按意思归类」。" : "";
+    drawBulk();
+  }
+  function renderLib(el, st, P) {
+    if (P.once(el, libHtml(P))) {
+      LB.el = el;
+      el.querySelector(".sk-q").addEventListener("input", function (ev) {
+        clearTimeout(LB.qTimer);
+        LB.qTimer = setTimeout(function () { setFilter({ q: String(ev.target.value || "").trim() }); }, 350);
+      });
+      el.querySelector(".sk-q").addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter") { clearTimeout(LB.qTimer); setFilter({ q: String(ev.target.value || "").trim() }); }
+      });
+      el.querySelector(".sk-src").addEventListener("change", function (ev) { setFilter({ src: ev.target.value }); });
+      el.addEventListener("change", function (ev) {
+        var t = ev.target;
+        if (t && t.getAttribute && t.getAttribute("data-sk-pick")) {
+          var id = t.getAttribute("data-sk-pick");
+          if (t.checked) LB.picked[id] = true; else delete LB.picked[id];
+          var card = t.closest(".sk-card");
+          if (card) card.classList.toggle("picked", t.checked);
+          drawBulk();
+        } else if (t && t.classList && t.classList.contains("sk-pickpage")) {
+          ((libData() || {}).list || []).forEach(function (r) { if (t.checked) LB.picked[r.id] = true; else delete LB.picked[r.id]; });
+          drawLib();
+        }
+      });
+    }
+    LB.el = el;
+    if (filtered()) libLoad(false);
+    if (!LB.editing) drawLib();
+    else drawBulk();
+  }
+  function setFilter(x) {
+    Object.keys(x).forEach(function (k) { LB[k] = x[k]; });
+    if (!("page" in x)) LB.page = 0;
+    LB.editing = "";
+    LB.d = null;
+    if (filtered()) { drawLib(); libLoad(true); } else drawLib();
   }
 
-  // ───────── 最近几轮 ─────────
-  function renderTurns(d) {
-    var tv = d.turns || {}, rows = tv.rows || [];
-    $("t-groups").innerHTML = (tv.groups || []).map(function (g) {
-      return '<div class="item"><b>' + where(g) + "</b><span>" + esc(g.brief || "") + "</span></div>";
-    }).join("") || '<div class="empty">这次运行里还没有回话轮次（重启会清空）。</div>';
-    $("t-rows").innerHTML = rows.length ? "<tr><th>时间</th><th>在哪</th><th>结果</th><th>说明</th><th>那张</th></tr>" + rows.map(function (r) {
-      var k = r.kind === "sent" ? "st-ok" : (r.kind === "offer" ? "st-tip" : "st-skip");
-      return '<tr><td class="n">' + esc(ago(r.t)) + "</td><td>" + where(r) + '</td><td><span class="st ' + k + '"><span class="dot"></span>' + esc(r.label || r.code) +
-        "</span></td><td>" + esc(r.text) + "</td><td>" + (r.no ? "#" + esc(r.no) + (r.name ? "「" + esc(r.name) + "」" : "") : (r.n ? esc(r.n) + " 张候选" : "")) + "</td></tr>";
-    }).join("") : '<tr><td class="muted">还没有。</td></tr>';
-  }
-
-  function render(d) {
-    if (!d) return;
-    renderTop(d);
-    renderCards(d);
-    renderOverview(d);
-    if (d.thumbs !== false && !editing) renderLib(d);
-    else renderBulk();
-    renderTurns(d);
-  }
-
-  // ───────── 体检页、哪里不对 ─────────
-  var ORDER = { error: 0, warn: 1, skip: 2, tip: 3, ok: 4 };
-  var STN = { error: "错误", warn: "警告", tip: "提示", skip: "查不了", ok: "正常" };
-  function kindOf(x) { return x.status === "ok" && x.tip ? "tip" : x.status; }
-  function renderDoctor() {
-    if (!doc) return;
-    var s = doc.summary || {};
-    $("d-head").textContent = "体检（AstrBot " + (doc.astrbot || (st && st.astrbot) || "?") + "）：" + (s.error || 0) + " 项错误、" + (s.warn || 0) + " 项警告、" +
-      (s.ok || 0) + " 项正常" + (s.skip ? "、" + s.skip + " 项查不了" : "") + (s.tip ? "（其中 " + s.tip + " 项提示）" : "") + " · " + ago(doc.at) + "查的";
-    var items = (doc.items || []).map(function (x, i) { return [x, i]; }).sort(function (a, b) {
-      return (ORDER[kindOf(a[0])] - ORDER[kindOf(b[0])]) || (a[1] - b[1]);
-    }).map(function (p) { return p[0]; });
-    $("d-items").innerHTML = "<tr><th>状态</th><th>项目</th><th>现在怎样</th><th>影响</th><th>怎么改</th><th>去哪改</th></tr>" + items.map(function (x) {
-      var k = kindOf(x);
-      return '<tr><td><span class="st st-' + esc(k) + '"><span class="dot"></span>' + esc(STN[k] || k) + "</span></td><td><b>" + esc(x.title) +
-        '</b><div class="small muted">' + esc(x.group) + "</div></td><td>" + esc(x.now) + "</td><td>" + esc(x.why) + "</td><td>" + esc(x.fix) +
-        '</td><td class="small">' + esc(x.where) + "</td></tr>";
-    }).join("");
-  }
-  function renderFaq() {
-    if (!doc) return;
-    $("f-table").innerHTML = "<tr><th>症状</th><th>先看什么</th><th>改哪项</th></tr>" + (doc.faq || []).map(function (e) {
-      var fx = (e.fix || []).map(function (f) { return "<div>" + (f.where ? esc(f.where) + " → " : "") + esc(f.how) + "</div>"; }).join("") ||
-        '<span class="muted">按体检说的改</span>';
-      return "<tr><td><b>" + esc(e.symptom) + "</b></td><td>" + esc(e.look) + "</td><td>" + fx + "</td></tr>";
-    }).join("");
-  }
-  async function loadDoctor(force) {
-    try {
-      doc = await api.apiGet("doctor", force ? { force: 1 } : {});
-      docAt = Date.now();
-      renderDoctor();
-      renderFaq();
-    } catch (e) {
-      $("d-head").textContent = "体检：读不到（" + msgOf(e) + "）";
-    }
-  }
-
-  // ───────── 花费页 ─────────
-  function renderSpend() {
-    if (!spend) return;
-    $("s-head").textContent = spend.headline || "";
-    var cols = spend.cols || [];
-    $("s-table").innerHTML = "<tr>" + cols.map(function (c) { return "<th>" + esc(c) + "</th>"; }).join("") + "</tr>" + (spend.rows || []).map(function (r) {
-      return "<tr><td><b>" + esc(r.name) + '</b><div class="small muted">' + esc(r.after_cap) + "</div></td><td>" + esc(r.model) +
-        '</td><td class="n">' + esc(r.today_text) + '</td><td class="n">' + esc(r.tokens_text) + '</td><td class="n">' + esc(r.cost_text) +
-        "</td><td>" + esc(r.d7_text) + "</td><td>" + esc(r.d30_text) + "</td><td>" + esc(r.fail_text) + "</td></tr>";
-    }).join("");
-    $("s-note").textContent = (spend.note || "") + " 「今天」按 " + (spend.tz || "AstrBot 的时区") + "。" +
-      (spend.priced ? "" : "填了价格才估钱：" + (spend.price_where || "本插件配置 → 认") + "（三项）。") +
-      (spend.cap_where ? "每天的上限在 " + spend.cap_where + " 改。" : "");
-  }
-  async function loadSpend() {
-    try {
-      spend = await api.apiGet("spend", {});
-      spendAt = Date.now();
-      renderSpend();
-    } catch (e) {
-      $("s-head").textContent = "花费读不到：" + msgOf(e);
-    }
-  }
-
-  // ───────── 读状态、轮询 ─────────
-  function params(extra) {
-    var p = { state: filt.state, page: filt.page, thumbs: tab === "l" ? 1 : 0 };
-    if (filt.sub) p.sub = filt.sub;
-    if (filt.q) p.q = filt.q;
-    if (filt.src) p.src = filt.src;
-    if (full) p.full = 1;
-    return Object.assign(p, extra || {});
-  }
-  async function loadState(extra) {
-    var my = ++seq, wantFull = full;
-    var d = await api.apiGet("state", params(extra));
-    if (my !== seq || wantFull !== full) return null;   // 中间开关动过、或者有更新的请求：这次的不要
-    if (!d || !d.counts) throw new Error("插件回的东西看不懂");
-    st = d;
-    lastOk = Date.now();
-    showErr("");
-    render(d);
-    return d;
-  }
-  async function tick() {
-    if (!api || busy || editing || document.visibilityState === "hidden") return;
-    try { await loadState(); } catch (e) { showErr("读不到插件状态：" + msgOf(e)); }
-    if (tab === "s" && Date.now() - spendAt > 2 * POLL) loadSpend();
-    if ((tab === "d" || tab === "f") && Date.now() - docAt > 4 * POLL) loadDoctor(false);
-  }
-  function everySecond() {
-    $("ago").textContent = lastOk ? Math.max(0, Math.floor((Date.now() - lastOk) / 1000)) + " 秒前更新" : "还没读到";
-    if (full) {
-      var ms = fullUntil - Date.now();
-      if (ms <= 0) setFull(false);   // 5 分钟到了：自动关
-      else $("fullleft").textContent = Math.floor(ms / 60000) + ":" + ("0" + Math.floor((ms % 60000) / 1000)).slice(-2);
-    }
-    if (pendingOp) {
-      var left = Math.ceil((confirmUntil - Date.now()) / 1000);
-      if (left <= 0) { askConfirm("", null); toast("确认码过期了（60 秒内有效）：再点一次重新预览。", true); }
-      else $("confirm-left").textContent = "（还剩 " + left + " 秒）";
-    }
-  }
-  async function setFull(on) {
-    full = !!on;
-    $("full").checked = full;
-    $("fullbar").hidden = !full;
-    fullUntil = full ? Date.now() + FULL_MS : 0;
-    if (!api) return;
-    try {
-      await loadState(full ? { open: 1 } : {});   // 打开那一下带 open=1：后端记一行「面板打开了完整号码显示」（不带号码）
-    } catch (e) {
-      showErr("读不到插件状态：" + msgOf(e));
-    }
-    everySecond();
-  }
-  function showTab(t) {
-    var wasLib = tab === "l";
-    tab = t;
-    ["o", "l", "t", "d", "s", "f"].forEach(function (k) { $("sec-" + k).classList.toggle("on", k === t); });
-    Array.prototype.forEach.call(document.querySelectorAll(".tabs [data-tab]"), function (b) {
-      b.classList.toggle("on", b.dataset.tab === t);
-      b.setAttribute("aria-selected", b.dataset.tab === t ? "true" : "false");
+  // ───── 表情包库的按钮（不走外壳的 data-fp-act：要带上这一页的筛选，回来的就是这一页）─────
+  function act(body, btn, wait) {
+    var P = F();
+    if (wait) P.toast(wait);
+    return P.act(Object.assign(filterBody(), body), btn).then(function (d) {
+      if (d && d.counts && d.list && filtered() && sameFilter(d)) { LB.d = d; LB.at = Date.now(); }
+      return d;
     });
-    if (t === "l" && !wasLib && api && !busy) loadState().catch(function (e) { showErr("读不到插件状态：" + msgOf(e)); });   // 换到这一页才带缩略图
-    if ((t === "d" || t === "f") && (!doc || Date.now() - docAt > 4 * POLL)) loadDoctor(false);
-    if (t === "s") loadSpend();
-  }
-  function reload() {
-    filt.page = 0;
-    if (api) loadState().catch(function (e) { showErr("读不到插件状态：" + msgOf(e)); });
-  }
-
-  // ───────── 写操作（后端白名单、参数校验；批量的先预览 + 60 秒确认码；做完后端记打码的审计）─────────
-  function body(extra) {
-    var b = Object.assign({ state: filt.state, page: filt.page, sub: filt.sub, q: filt.q, src: filt.src, thumbs: 1 }, extra || {});
-    if (full) b.full = 1;
-    return b;
-  }
-  async function act(extra, btn, wait) {
-    if (!api || busy) return null;
-    busy = true;
-    if (btn) btn.disabled = true;
-    if (wait) toast(wait, false);
-    var d = null;
-    try {
-      d = await api.apiPost("action", body(extra));
-      if (d && d.counts) { st = d; lastOk = Date.now(); render(d); }
-      toast((d && d.msg) || "好了。", false);
-      showErr("");
-    } catch (e) {
-      toast("没成：" + msgOf(e), true);
-      d = null;
-    } finally {
-      busy = false;
-      if (btn) btn.disabled = false;
-    }
-    return d;
-  }
-  function askConfirm(text, op) {
-    pendingOp = op;
-    confirmUntil = op ? Date.now() + ((op.ttl || 60) * 1000) : 0;
-    $("confirm-text").textContent = text || "";
-    $("confirm-left").textContent = "";
-    $("confirm-row").hidden = !op;
-    if (op) showTab("l");
-  }
-  // 批量（导入、整批禁用、选中的禁用 / 解禁、把握不够的重认）：第一次点是预览，回一个 60 秒的确认码；点「确认」带着它再调一次才真做
-  async function batch(extra, btn) {
-    if (!api || busy) return;
-    var wait = extra.op === "import" && extra.code ? "导入着呢（读图、做缩略图，图多要几十秒）…" : "";
-    busy = true;
-    if (btn) btn.disabled = true;
-    if (wait) toast(wait, false);
-    try {
-      var d = await api.apiPost("action", body(extra));
-      var info = (d && (d["import"] || d.batch)) || {};
-      if (info.code && !extra.code) {
-        askConfirm(d.msg, Object.assign({}, extra, { code: info.code, ttl: info.ttl || 60 }));
-        toast("", false);
-      } else {
-        askConfirm("", null);
-        if (d && d.counts) { st = d; lastOk = Date.now(); render(d); }
-        if (extra.op === "ban_many") { picked = {}; renderBulk(); if (st) renderLib(st); }
-        toast((d && d.msg) || "好了。", false);
-      }
-      showErr("");
-    } catch (e) {
-      askConfirm("", null);
-      toast("没成：" + msgOf(e), true);
-    } finally {
-      busy = false;
-      if (btn) btn.disabled = false;
-    }
-  }
-  async function listPacks() {
-    try {
-      var d = await api.apiPost("action", { op: "packs" });
-      var rows = d.packs || [];
-      $("packlist").innerHTML = rows.map(function (p) {
-        return '<div class="item"><span><b>' + esc(p.name) + "</b>（" + esc(p.show) + '）</span><span class="t">' + esc(p.categories) + " 个分类、" +
-          esc(p.images) + ' 张图</span><button type="button" data-pack="' + esc(p.id) + '">导入（先预览）</button></div>';
-      }).join("") || '<div class="empty">' + esc(d.msg || "import_packs/ 里还没有包。") + "</div>";
-      showErr("");
-    } catch (e) { showErr("读不到 import_packs/ 里的包：" + msgOf(e)); }
   }
   function saveEdit(id, box) {
-    var r = rowsById[id] || {}, out = { op: "edit", id: id }, n = 0;
-    Array.prototype.forEach.call(box.querySelectorAll("[data-f]"), function (el) {
-      var k = el.dataset.f, v = el.value.replace(/\s+/g, " ").trim();
+    var d = libData() || {}, r = ((d.list || []).filter(function (x) { return x.id === id; })[0]) || {}, out = { op: "edit", id: id }, n = 0;
+    Array.prototype.forEach.call(box.querySelectorAll("[data-sk-f]"), function (el) {
+      var k = el.getAttribute("data-sk-f"), v = el.value.replace(/\s+/g, " ").trim();
       if (v !== String(r[k] || "").replace(/\s+/g, " ").trim()) { out[k] = v; n += 1; }
     });
-    if (!n) { editing = ""; toast("没有改动。", false); if (st) renderLib(st); return; }
-    act(out).then(function (d) { if (d) { editing = ""; if (st) renderLib(st); } });
+    if (!n) { LB.editing = ""; F().toast("没有改动。"); drawLib(); return; }
+    act(out).then(function (res) { if (res && res.counts) { LB.editing = ""; drawLib(); } });
   }
-
-  document.addEventListener("click", function (ev) {
-    var t = ev.target;
-    var tb = t.closest("[data-tab]");
-    if (tb) { showTab(tb.dataset.tab); return; }
-    if (t.closest("#docbar")) { showTab("d"); return; }
-    if (t.closest("#fulloff")) { setFull(false); return; }
-    if (t.closest("#recheck")) {
-      var rc = $("recheck");
-      rc.disabled = true;
-      loadDoctor(true).then(function () { rc.disabled = false; });
-      return;
-    }
-    var sb = t.closest("#stabs button");
-    if (sb) { filt.state = sb.dataset.s || ""; filt.sub = sb.dataset.sub || ""; reload(); return; }
-    var eb = t.closest("[data-editbtn]");
-    if (eb) { editing = eb.dataset.editbtn; if (st) renderLib(st); return; }
-    if (t.closest("[data-cancel]")) { editing = ""; if (st) renderLib(st); return; }
-    var sv = t.closest("[data-save]");
-    if (sv) { saveEdit(sv.dataset.save, sv.closest("[data-edit]")); return; }
-    var pk = t.closest("[data-pack]");
-    if (pk) { batch({ op: "import", pack: pk.dataset.pack }, pk); return; }
-    var b = t.closest("button[data-op]");
-    if (b) {
-      var x = { op: b.dataset.op, id: b.dataset.id };
-      if (b.dataset.on != null) x.on = b.dataset.on === "1";
-      act(x, b, x.op === "redo" ? "认着呢（要调看图模型，几秒到几十秒）…" : "");   // 「清掉人改的」只清标记、不调模型
-    }
-  });
-  document.addEventListener("change", function (ev) {
-    var t = ev.target;
-    if (t.dataset && t.dataset.pick) {
-      if (t.checked) picked[t.dataset.pick] = true; else delete picked[t.dataset.pick];
-      var c = t.closest(".stk");
-      if (c) c.classList.toggle("picked", t.checked);
-      renderBulk();
-    }
-  });
-  $("pickpage").addEventListener("change", function () {
-    var on = $("pickpage").checked;
-    ((st && st.list) || []).forEach(function (r) { if (on) picked[r.id] = true; else delete picked[r.id]; });
-    if (st) renderLib(st);
-  });
-  $("clear-picked").addEventListener("click", function () { picked = {}; if (st) renderLib(st); });
-  $("ban-picked").addEventListener("click", function () { batch({ op: "ban_many", ids: pickedIds(), on: true }, $("ban-picked")); });
-  $("unban-picked").addEventListener("click", function () { batch({ op: "ban_many", ids: pickedIds(), on: false }, $("unban-picked")); });
-  $("redo-weak").addEventListener("click", function () {
-    var ids = pickedIds();
-    batch(ids.length ? { op: "redo_weak", ids: ids } : { op: "redo_weak" }, $("redo-weak"));
-  });
-  $("confirm").addEventListener("click", function () { if (pendingOp && !busy) batch(pendingOp, $("confirm")); });
-  $("confirm-no").addEventListener("click", function () { askConfirm("", null); });
-  $("packs").addEventListener("click", listPacks);
-  $("ban-imported").addEventListener("click", function () { batch({ op: "ban_source", src: "import", on: true }, $("ban-imported")); });
-  $("unban-imported").addEventListener("click", function () { batch({ op: "ban_source", src: "import", on: false }, $("unban-imported")); });
-  $("prev").addEventListener("click", function () { if (filt.page > 0) { filt.page -= 1; loadState().catch(function () {}); } });
-  $("next").addEventListener("click", function () { filt.page += 1; loadState().catch(function () {}); });
-  $("src").addEventListener("change", function () { filt.src = $("src").value; reload(); });
-  $("q").addEventListener("input", function () {
-    clearTimeout(qTimer);
-    qTimer = setTimeout(function () { filt.q = $("q").value.trim(); reload(); }, 350);
-  });
-  $("q").addEventListener("keydown", function (ev) {
-    if (ev.key === "Enter") { clearTimeout(qTimer); filt.q = $("q").value.trim(); reload(); }
-  });
-  var exportAs = async function (mode, btn) {
-    toast("", false);
+  function listPacks() {
+    var P = F(), box = LB.el && LB.el.querySelector(".sk-packs");
+    if (!P.api || !box) return;
+    P.api.apiPost("action", { op: "packs" }).then(function (d) {
+      var rows = (d && d.packs) || [];
+      box.innerHTML = rows.length ? rows.map(function (p) {
+        return '<div class="sk-item"><span><b>' + esc(p.name) + "</b>（" + esc(p.show) + '）</span><span class="fp-small fp-muted">' + esc(p.categories) + " 个分类、" +
+          esc(p.images) + ' 张图</span><button type="button" data-sk-import="' + esc(p.id) + '">导入（先预览）</button></div>';
+      }).join("") : '<div class="fp-empty">' + esc((d && d.msg) || "import_packs/ 里还没有包。") + "</div>";
+    }).catch(function (e) { P.toast("读不到 import_packs/ 里的包：" + msgOf(e), true); });
+  }
+  function exportAs(mode, btn) {
+    var P = F();
+    if (!P.api) return;
     btn.disabled = true;
-    try { await api.download("export", { mode: mode }, "fatfish_sticker_meme_pack.zip"); toast("导出好了（浏览器下载里看）。", false); }
-    catch (e) { toast("导出没成：" + msgOf(e), true); }
-    btn.disabled = false;
-  };
-  $("export").addEventListener("click", function () { if (api) exportAs("each", $("export")); });
-  $("export-group").addEventListener("click", function () { if (api) exportAs("group", $("export-group")); });
-  $("full").addEventListener("change", function () { setFull($("full").checked); });
-  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") tick(); });
-
-  async function start() {
-    for (var i = 0; i < BRIDGE_WAIT && !window.AstrBotPluginView && !window.AstrBotPluginPage; i++) await sleep(100);   // 等桥最多 5 秒
-    api = window.AstrBotPluginView || window.AstrBotPluginPage;
-    if (!api) { showErr("这个页面要在 AstrBot 的插件页面里打开。"); return; }
-    try { await Promise.race([api.ready(), sleep(5000)]); } catch (e) { /* 拿不到主题也照样读 */ }
-    try { await loadState(); } catch (e) { showErr("读不到插件状态：" + msgOf(e)); }
-    setInterval(tick, POLL);
-    setInterval(everySecond, 1000);
+    P.api.download("export", { mode: mode }, "fatfish_sticker_meme_pack.zip").then(function () {
+      P.toast("导出好了（浏览器下载里看）。");
+    }).catch(function (e) { P.toast("导出没成：" + msgOf(e), true); }).then(function () { btn.disabled = false; });
   }
-  window.addEventListener("load", start);
+  function onClick(ev, P) {
+    var t = ev.target;
+    if (!t || !t.closest || !LB.el || !LB.el.contains(t)) return false;
+    var b;
+    if ((b = t.closest("[data-sk-filter]"))) { setFilter({ state: b.getAttribute("data-sk-filter") || "", sub: b.getAttribute("data-sk-sub") || "" }); return true; }
+    if ((b = t.closest("[data-sk-page]"))) {
+      var d = libData() || {};
+      var np = Math.max(0, Number(d.page || 0) + Number(b.getAttribute("data-sk-page")));
+      setFilter({ page: np });
+      return true;
+    }
+    if ((b = t.closest("[data-sk-editbtn]"))) { LB.editing = b.getAttribute("data-sk-editbtn"); drawLib(); return true; }
+    if (t.closest("[data-sk-cancel]")) { LB.editing = ""; drawLib(); return true; }
+    if ((b = t.closest("[data-sk-save]"))) { saveEdit(b.getAttribute("data-sk-save"), b.closest("[data-sk-edit]")); return true; }
+    if ((b = t.closest("[data-sk-gunban]"))) {
+      act({ op: "gunban", id: b.getAttribute("data-sk-id"), ref: b.getAttribute("data-sk-gunban") }, b).then(function () { drawLib(); });
+      return true;
+    }
+    if ((b = t.closest("[data-sk-op]"))) {
+      var x = { op: b.getAttribute("data-sk-op"), id: b.getAttribute("data-sk-id") };
+      if (b.hasAttribute("data-sk-on")) x.on = b.getAttribute("data-sk-on") === "1";
+      act(x, b, x.op === "redo" ? "认着呢（要调看图模型，几秒到几十秒）……" : "").then(function () { drawLib(); });
+      return true;
+    }
+    if ((b = t.closest("[data-sk-bulk]"))) {
+      var k = b.getAttribute("data-sk-bulk"), ids = pickedIds();
+      if (k === "clear") { LB.picked = {}; drawLib(); return true; }
+      var body = k === "redo_weak" ? (ids.length ? { op: "redo_weak", ids: ids } : { op: "redo_weak" }) : { op: "ban_many", ids: ids, on: k === "ban" };
+      act(body, b).then(function (d) { if (d && d.counts && k !== "redo_weak") LB.picked = {}; drawLib(); });
+      return true;
+    }
+    if (t.closest("[data-sk-packs]")) { listPacks(); return true; }
+    if ((b = t.closest("[data-sk-import]"))) {
+      act({ op: "import", pack: b.getAttribute("data-sk-import") }, b, "").then(function () { drawLib(); });
+      return true;
+    }
+    if ((b = t.closest("[data-sk-bansrc]"))) {
+      act({ op: "ban_source", src: "import", on: b.getAttribute("data-sk-bansrc") === "1" }, b).then(function () { drawLib(); });
+      return true;
+    }
+    if ((b = t.closest("[data-sk-export]"))) { exportAs(b.getAttribute("data-sk-export"), b); return true; }
+    return false;
+  }
+
+  if (!window.FishPanel) {   // fishkit_panel.js 没加载上（文件缺了 / 被拦了）：至少说一句人话
+    document.body.textContent = "面板脚本 fishkit_panel.js 没加载上：重新装一次插件，或者到插件的 GitHub 页面反馈。";
+    return;
+  }
+  window.FishPanel.mount({
+    name: "表情包懂你",
+    plugin: "astrbot_plugin_fatfish_sticker",
+    repo: "github.com/Vegra85/astrbot_plugin_fatfish_sticker",
+    poll: 15,
+    confirmField: "code",        // 批量、导入的确认码回传用 code（后端预览回 confirm: {code, title, sec}）
+    stats: function (st) {
+      var c = st.counts || {}, t = c.today || {};
+      var out = ["库里能发的 " + F().fmt(c.ok || 0) + " 张", "今天发了 " + F().fmt(t.sent || 0) + " 张"];
+      if (c.pending) out.push("待审 " + c.pending + " 张");
+      return out;
+    },
+    // 「这一阵」（统一做法十一.4）：只做收紧的，到点自己恢复；范围 = 所有群 + 见过的群（重启不空）+ 私聊（「先别学新的」不收私聊）
+    holds: {
+      title: "这一阵（临时，到点自己恢复）",
+      help: "先别发表情包 = 只停挑图、发图，回话照常（模型硬写的标记照样去掉）；先别学新的 = 那里新发的表情包先不记、不下载（已经认好的照发）。" +
+        "私聊只能选「先别发表情包」（私聊本来就不记）。这里设的群里的人撤不掉；要提前恢复点「撤销」。",
+      private: true,
+      buttons: [{ label: "先别发表情包", kind: "nosend" }, { label: "先别学新的", kind: "nolearn" }],
+      empty: "现在没有临时设置，全按配置走。"
+    },
+    onState: function (st) {
+      if (filtered() && sameFilter(st)) { LB.d = st; LB.at = Date.now(); }
+      if (filtered() && LB.d && !!LB.d.full !== !!F().full) libLoad(true);   // 「显示完整号码」刚开 / 关：筛过的那一页也重读
+    },
+    main: { title: "最近学到的", render: renderMain },
+    folds: [
+      { key: "log", title: function (st) { return "最近动静（" + ((st.log || []).length) + " 条）"; }, render: renderLog }
+    ],
+    tabs: [
+      { key: "lib", title: "表情包库", render: renderLib },
+      { key: "turns", title: "最近几轮", render: renderTurns }
+    ],
+    debug: { title: "排查用（看图模型、存档）", render: renderDebug },
+    onClick: onClick
+  });
 })();
 </script>
 </body>

@@ -188,9 +188,9 @@ async def part_plugin(tmp):
     snap = pl.panel.snapshot()
     check(snap["config"]["export_warn"] == X.EACH_WARN, "面板 config 里带着 60（超过时页面上提示）")
     html = (D / "views" / "panel" / "index.html").read_text(encoding="utf-8")
-    check('id="export-group"' in html and "按意思归类（图多时推荐）" in html and "一张一个分类" in html and 'mode: mode' in html,
-          "面板页：两个按钮（一张一个分类 / 按意思归类），下载时带 mode")
-    check('data-s="pending"' in html and 'id="packs"' in html, "面板页：「待审」标签、「导入」卡片")
+    check('data-sk-export="group"' in html and 'data-sk-export="each"' in html and "按意思归类（图多时推荐）" in html and "一张一个分类" in html
+          and "{ mode: mode }" in html, "面板页（v0.3.0 的「表情包库」页签）：两个按钮（一张一个分类 / 按意思归类），下载时带 mode")
+    check('["pending", "", "待审"' in html and "data-sk-packs" in html, "面板页：「待审」筛选、「导入」那一块")
     await pl.terminate()
 
 

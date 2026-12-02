@@ -233,13 +233,14 @@ async def main(tmp):
     print("\n[8 让路表：装了群聊增强（它的普通回复也走 request_llm）→ 面板写明默认不给、去哪打开]")
     Y = stub.load("core.yields")
     gcp = Y.by_id("group_chat_plus") or {}
-    check("request_llm" in gcp.get("what", "") and "别的插件让模型回话时也给候选" in gcp.get("where", "") and gcp.get("modules") == (Y.SERVE,),
-          "让路表里有它：我们哪一块受影响、为什么、去哪打开", gcp)
+    check("request_llm" in gcp.get("what", "") and gcp.get("ours") == "serve.plugin_turns" and gcp.get("needs") == "serve.plugin_turns"
+          and gcp.get("modules") == (Y.SERVE,),
+          "让路表里有它：我们哪一块受影响、为什么、去哪打开（ours：本插件那一项，那句话由 fishkit 的位置表拼）", gcp)
     name = "astrbot_plugin_group_chat_plus"
     pl3, _m3 = stub.plugin(Path(tmp) / "o3", config=stub.schema_config(), context=stub.FakeContext(stars={name: stub.star(name)}))
     pl3.refresh_yields(log=False)
     rows = pl3.panel.yields()
-    check("group_chat_plus" in pl3.yields_now() and any(r["id"] == "group_chat_plus" and "别的插件让模型回话时也给候选" in r["where"] for r in rows),
+    check("group_chat_plus" in pl3.yields_now() and any(r["id"] == "group_chat_plus" and "别的插件让模型回话时也挑图" in r["where"] for r in rows),
           "装了并启用：面板「让了什么、去哪关」那一栏列出它", rows)
     await pl3.terminate()
 

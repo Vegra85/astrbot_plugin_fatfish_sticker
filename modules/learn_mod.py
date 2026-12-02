@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """认：够格的那张认一次（名字 / 字 / 画面 / 梗 / 意思 / 一般什么时候发 / 收不收 / 把握）
 
-1. 装了「鱼力max · 看图懂梗」、它的表情包词典里已经认过这张 → 直接拿它的词条（不花钱、不扣名额）；
+1. 装了「鱼力max · 看图懂梗」、它已经认过这张 → 直接拿它的词条（不花钱、不扣名额；v0.3.0 起走它的公开方法 sticker_entry）；
 2. 没有 → 自己调看图模型认（提示照看图懂梗的深度认：帧号水印不算字、「画的是机器人自己」要对上两样特征，
    带上群里真人用它时前后在说什么）。
 认完过第二道不收的规矩（看图模型说不收、有坑、写着截图 / 照片这类词、字太多）：不收的图删掉，只留结论。
@@ -72,7 +72,7 @@ FEATURE_MANUAL = "learn_manual"  # 账本里的用途：面板上单张点「重
 NAMES = {FEATURE: "认图", FEATURE_MANUAL: "面板重新认"}
 MANUAL_DAILY = 50  # 面板「重新认」每天最多几次（兜底：管理员亲手点的不受 learn.daily 的张数限制；learn.daily 填 0 = 这一路也不调）
 CHAT_DAILY = 5  # 退到对话模型认图时，自动认每天最多几张（learn.daily 更小就按它）；面板「重新认」那一路也降到这么多
-MANUAL_OFF = "「每天最多认几张」填的 0：不调看图模型认图（面板上的「重新认」也不调；要认先把这一项调大）"
+MANUAL_OFF = "「每天最多认几张（调看图模型的）」填的 0：不调看图模型认图（面板上的「重新认」也不调；要认先把这一项调大"  # + 去哪改（manual_off）
 BREAK_FAILS = 5  # 连续失败几次熔断
 BREAK_SEC = 600  # 熔断多久（秒）
 STREAK_PER_IMAGE = 2  # 同一张图连续失败最多算几次进「连续失败」（一张被提供商拒收的图自己卡不住所有图的自动认）
@@ -243,11 +243,16 @@ class LearnMod:
             return f"看图模型写了「{m.group(0)}」"
         return ""
 
+    def manual_off(self):
+        """「每天最多认几张」填的 0 时面板「重新认」那句：带上去哪改（fishkit 的位置表；面板「体检明细」里也能直接改）"""
+        where = self.host.where("plugin:learn.daily")
+        return MANUAL_OFF + (f"：{where}；面板最上面「体检明细」里也能直接改）" if where else "）")
+
     def _admin_only(self, event):
         """待审 / 通过 / 不收：先只给 AstrBot 管理员 → 不行的话一句回执；行 → ''"""
         if fk.is_astrbot_admin(event, self.host.context):
             return ""
-        return "（系统提示）待审、通过、不收先只给 AstrBot 管理员用（面板「待审」里也能审）。"
+        return "（系统提示）待审、通过、不收先只给 AstrBot 管理员用（面板「表情包库」→「待审」里也能审）。"
 
     async def pending_cmd(self, event):
         """「/表情包 待审」→ 私聊：最多 PENDING_SHOW 张 #编号「名字」意思（为什么先审）；群里只回几张（待审的是拿不准、可能涉及真人的图，
@@ -259,8 +264,9 @@ class LearnMod:
         if not ids:
             return "（系统提示）现在没有待审的表情包" + ("。" if self.review_mode() != "off" else "（「认好的图先审再发」是「不审」）。")
         if fk.group_id_of(event):
-            return f"（系统提示）待审的有 {len(ids)} 张：明细不在群里列，私聊发「/表情包 待审」，或者去面板「待审」里看。"
-        lines = [f"（系统提示）待审的 {len(ids)} 张" + (f"（列了前 {PENDING_SHOW} 张，别的在面板「待审」里）" if len(ids) > PENDING_SHOW else "") + "："]
+            return f"（系统提示）待审的有 {len(ids)} 张：明细不在群里列，私聊发「/表情包 待审」，或者去面板「表情包库」→「待审」里看。"
+        lines = [f"（系统提示）待审的 {len(ids)} 张" + (f"（列了前 {PENDING_SHOW} 张，别的在面板「表情包库」→「待审」里）" if len(ids) > PENDING_SHOW else "")
+                 + "："]
         for eid in ids[:PENDING_SHOW]:
             e = self.lib.get(eid) or {}
             L = e.get("learned") or {}
@@ -369,29 +375,30 @@ class LearnMod:
                 n += 1
         return n
 
-    # ───────── 看图懂梗的词典（duck typing）─────────
+    # ───────── 看图懂梗认过的（duck typing，走它的公开方法 sticker_entry）─────────
     def from_seememe(self, e):
-        """它装了、开着、词典里认过这张（把握够）→ 我们格式的词条；不然 None。
-        凭据跟它一样：「f:」+ QQ 文件名 / 商城表情 id，「m:」+ 内容 md5"""
+        """它装了、开着、认过这张（把握够）→ 我们格式的词条；不然 None。
+        v0.3.0（统一做法十.7）：走它给别的插件用的公开方法 sticker_entry(凭据或一组凭据) → {name, text, scene, meme, meaning, usage,
+        you, trap（有的才给）, conf} / None，不再直接读它的表情包词典（内部结构它说了以后可能改）。
+        凭据跟它一样：「f:」+ QQ 文件名 / 商城表情 id，「m:」+ 内容 md5；一次给一组（它最多看 10 个，我们最多存 8 个）。
+        没装、没开、老版本没有这个方法、返回 None / 不是 dict、抛异常 → 都当它没认过（自己认）"""
         star = self.host.peer(SEEMEME)
-        sd = getattr(star, "stickers", None)
-        get = getattr(sd, "get", None)
-        if not callable(get):
+        fn = getattr(star, "sticker_entry", None)
+        if not callable(fn):
             return None
-        ok = getattr(sd, "usable", None)
-        for k in e.get("keys") or []:
-            try:
-                x = get(k)
-                if not isinstance(x, dict) or not isinstance(x.get("deep"), dict):
-                    continue
-                if callable(ok) and not ok(x):
-                    continue
-                ent = E.from_seememe(x["deep"])
-                if ent:
-                    return ent
-            except Exception:
-                continue
-        return None
+        keys = [str(k) for k in (e.get("keys") or []) if isinstance(k, str) and k][:10]
+        if not keys:
+            return None
+        try:
+            got = fn(keys)
+        except Exception:  # noqa: BLE001  它出错：当它没认过
+            return None
+        if not isinstance(got, dict):
+            return None
+        try:
+            return E.from_seememe(got)
+        except Exception:  # noqa: BLE001
+            return None
 
     # ───────── 看图模型 ─────────
     async def pick(self, umo=None):
@@ -429,7 +436,7 @@ class LearnMod:
             return ""
         how = str(p.get("how") or "")
         if p.get("chat_model"):
-            how = f"对话模型，自动认每天最多 {CHAT_DAILY} 张；建议另选便宜的看图模型"
+            how = f"对话模型，自动认每天最多 {CHAT_DAILY} 张；建议另选便宜的看图模型（面板「体检明细」里能直接选）"
         return f"{p.get('id')}（{how}）"
 
     async def vision_pid(self, umo=None):
@@ -468,7 +475,7 @@ class LearnMod:
         except Exception as ex:
             self.lib.fail(eid)  # 说不清的错：算一次失败（hard）
             self.host.warn_once("learn", f"认表情包出错（过一会儿再试）：{ex!r}"[:200], 300)
-            msg = "出错了（看日志）"
+            msg = "出错了（看日志：WebUI 左侧「数据与日志」→「日志」）"
         finally:
             self.busy.discard(eid)
             self.host.save()
@@ -499,7 +506,7 @@ class LearnMod:
             if n >= PENDING_MAX:
                 self._want(e)
                 self.host.warn_once(
-                    "pending_full", f"待审的已经有 {n} 张（上限 {PENDING_MAX}）：先不认新的，够格的排着；去面板「待审」里审掉一些就接着认", 3600
+                    "pending_full", f"待审的已经有 {n} 张（上限 {PENDING_MAX}）：先不认新的，够格的排着；去面板「表情包库」→「待审」里审掉一些就接着认", 3600
                 )
                 return f"待审的满了（{PENDING_MAX} 张），先不认新的"
         if self.host.flag("learn", "use_seememe", True):
@@ -511,20 +518,22 @@ class LearnMod:
             if why:
                 return why
         got = await self.pick(self.last_umo)
+        vis = self.host.where("plugin:learn.vision_provider_id")  # 去哪改：fishkit 的位置表（统一做法十一.1）
         if got["missing"]:
             self.host.warn_once(
                 "vision_missing",
                 f"配置里选的看图模型「{fk.clip(got['missing'], 30)}」找不到了（删了 / 改了名），"
                 + (f"先用{got.get('how')}" if got["ok"] else "也没有别的能看图的模型")
-                + "：去插件配置「认 → 看图用哪个模型」重选",
+                + f"：重选（{vis}；面板「体检明细」里也能直接选）",
                 3600,
             )
         if not got["ok"]:
             self._want(e)
             self.host.warn_once(
                 "nopid",
-                f"没有能看图的模型，认不了表情包（{got.get('how')}）：去插件配置「认 → 看图用哪个模型」选一个，"
-                "或者在 AstrBot 里配「图片转述模型」、给对话模型的「模型能力」勾上「图像」",
+                f"没有能看图的模型，认不了表情包（{got.get('how')}）：选一个能看图的（{vis}），"
+                f"或者配 AstrBot 的「图片转述模型」（{self.host.where('astrbot:provider_settings.default_image_caption_provider_id')}），"
+                f"或者给真能看图的对话模型勾上「模型能力」里的图像（{self.host.where('astrbot:provider.modalities')}）",
                 3600,
             )
             return "没有能看图的模型"
@@ -533,7 +542,7 @@ class LearnMod:
             self.host.warn_once(
                 "chat_route" + self.lib.day_key(),
                 f"没配看图模型、也没配 AstrBot 的「图片转述模型」：在用对话模型认表情包（往往最贵），自动认每天最多 {self.cap(True)} 张；"
-                "去插件配置「认 → 看图用哪个模型」选一个便宜的",
+                f"选一个便宜的看图模型（{vis}；面板「体检明细」里也能直接选）",
                 86400,
             )
         path = self.host.file_path(e)
@@ -582,7 +591,8 @@ class LearnMod:
             else:
                 self.host.warn_once(
                     "quota" + self.lib.day_key(now),
-                    f"今天认表情包的名额用完了（每天 {self.lib.daily} 张），够格的先排着，明天接着认（配置 → 认 → 每天最多认几张）",
+                    f"今天认表情包的名额用完了（每天 {self.lib.daily} 张），够格的先排着，明天接着认"
+                    f"（嫌少就调大：{self.host.where('plugin:learn.daily')}）",
                     86400,
                 )
             return "今天的名额用完了"
@@ -600,7 +610,7 @@ class LearnMod:
         scope = self._scope()
         if admin:
             if self.lib.daily <= 0:  # 「每天最多认几张」填 0 = 不调看图模型：面板上单张点的也不调（跟批量重认同一句；统一做法一.3 的开关）
-                return MANUAL_OFF
+                return self.manual_off()
             cap = self.manual_cap(chat)
             ok, _why = self.ledger.reserve(FEATURE_MANUAL, daily_max=cap, hourly_max=0, scope=scope, now=now)
             if not ok:
@@ -722,7 +732,7 @@ class LearnMod:
                     f"调看图模型没成（这次不扣名额，过一会儿再试{'' if kind == 'hard' else '；像是暂时的：限流 / 超时 / 服务器出错'}）：{ex!r}"[:200],
                     300,
                 )
-                return None, "调看图模型没成（看日志）"
+                return None, "调看图模型没成（看日志：WebUI 左侧「数据与日志」→「日志」）"
             if str(getattr(resp, "role", "") or "") == "err":
                 self._failed(t, prompt, "模型报错", eid)
                 settled = True
@@ -765,7 +775,7 @@ class LearnMod:
         rv = self.review_why(e, ent)  # 先审后发（批次 7）：要审的先进待审，不进索引、不发
         if rv:
             self.lib.set_pending(eid, rv)
-            logger.info(f"{TAG} 认好了 {tag}，先进待审（{rv}）：面板「待审」里点通过才发")
+            logger.info(f"{TAG} 认好了 {tag}，先进待审（{rv}）：面板「表情包库」→「待审」里点通过才发")
             return f"认好了，先进待审（{rv}）"
         how = "用了看图懂梗词典里的" if src == "seememe" else f"看图模型 {model}"
         logger.info(f"{TAG} 认好了 {tag}：{(ent.get('meaning') or '')[:30]}（{how}，把握 {ent.get('conf')}）")

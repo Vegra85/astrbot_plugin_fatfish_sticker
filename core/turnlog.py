@@ -22,8 +22,9 @@ NAME_MAX = 16  # 表情包名字最多几个字
 
 # 代码 → (一句话, 类)。类：sent 发了 / offer 给了候选、还没定 / skip 没发
 CODES = {
-    "off": ("总开关关着", "skip"),
+    "off": ("「开启 鱼力max · 表情包懂你」关着", "skip"),
     "group_off": ("这个群没开（不在「只在这些群里开 / 发」的名单里）", "skip"),
+    "paused": ("面板「这一阵」设了先别发表情包", "skip"),
     "private_off": ("私聊里不发（「私聊里也发」关着）", "skip"),
     "plugin": ("别的插件 / 定时任务让模型回话：不给候选", "skip"),
     "stream_off": ("流式输出、「开着流式输出时也发」关着：不给候选", "skip"),
@@ -35,7 +36,7 @@ CODES = {
     "held": ("对得上的被挡掉了（冷却 / 本群禁了 / 范围 / 没原图）", "skip"),
     "rate": ("到上限了：这个群最近发得太多", "skip"),
     "offered": ("给了候选", "offer"),
-    "hot": ("对不上、按热度兜底给了候选", "offer"),
+    "hot": ("对不上、按这个群发得多的给了候选", "offer"),
     "none": ("给了候选，模型没选", "skip"),
     "picked": ("模型选了一张", "offer"),
     "sent": ("发了", "sent"),
@@ -187,8 +188,9 @@ def brief(summary, n=4):
 
 
 SHORT = {  # 汇总里的短写法
-    "off": "总开关关着",
+    "off": "「开启」关着",
     "group_off": "群没开",
+    "paused": "面板设了先别发",
     "private_off": "私聊关着",
     "plugin": "插件请求",
     "stream_off": "流式不给",
@@ -205,7 +207,7 @@ SHORT = {  # 汇总里的短写法
     "picked": "模型选了",
     "sent": "发了",
     "blocked": "选了被挡",
-    "yielded": "让路",
+    "yielded": "让给别的插件",
     "tool_media": "工具发过图",
     "error": "报错不补",
     "send_fail": "补发失败",

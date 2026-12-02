@@ -2,62 +2,76 @@
   "metadata": {
     "display_name": "FatFish · Sticker Savvy",
     "short_desc": "Learns stickers from how your group uses them and sends the right one, without spamming",
-    "desc": "The bot learns stickers the way your group uses them: a sticker counts only after several different people have posted it, and when the chat fits, the bot picks the right one and sends it as a native QQ sticker, never spammy. Screenshots, photos and text-heavy images are skipped. Works out of the box; just pick a cheap model that can see images. Freshly installed? Copy a Meme Manager (meme_manager) pack folder into this plugin's import_packs/ folder and import it in one click. Works alongside the other FatFish plugins without stepping on them. QQ (aiocqhttp) only; the commands and replies are in Chinese."
+    "desc": "The bot learns stickers the way your group uses them: a sticker counts only after several different people have posted it, and when the chat fits, the bot picks the right one and sends it as a native QQ sticker, never spammy. Screenshots, photos and text-heavy images are skipped. Works out of the box; just pick a cheap model that can see images. Freshly installed? Copy a Meme Manager (meme_manager) pack folder into this plugin's import_packs/ folder and import it in one click. Works alongside the other FatFish plugins (stickers recognized by FatFish · Gets the Meme are shared both ways). QQ (aiocqhttp) only; the commands and replies are in Chinese."
   },
   "views": {
     "panel": {
       "title": "Sticker Savvy panel",
-      "description": "Health check, sticker library, recent turns, spending, troubleshooting"
+      "description": "Status, temporary holds, recently learned stickers, sticker library, recent turns"
     }
   },
   "pages": {
     "panel": {
       "title": "Sticker Savvy panel",
-      "description": "Health check, sticker library, recent turns, spending, troubleshooting"
+      "description": "Status, temporary holds, recently learned stickers, sticker library, recent turns"
     }
   },
   "config": {
     "basic": {
       "description": "Basics",
-      "hint": "First time: under \"Learn\" pick a cheap model that can see images and leave the rest. Stickers posted by 2 different people in a group are learned and sent back when the chat fits; send /表情包 统计 to see progress.",
-      "enabled": {
-        "description": "Enable FatFish · Sticker Savvy",
-        "hint": "Off = it stops collecting, learning, offering candidates and sending stickers. A stray [表情包:N] marker left in a reply is still stripped, never sent as text."
-      },
+      "hint": "The \"Enable\" switch is folded under this section's \"Show advanced options\".",
       "groups": {
         "description": "Only in these groups",
-        "hint": "Filled = only collect, learn and send in these groups (group numbers); empty = all groups. Collecting and sending can be limited separately in the advanced options; private chats follow \"Also send in private chats\"."
+        "hint": "Which groups: group numbers = only collect, learn and send in these groups; empty = all groups. First time: just pick a cheap model that can see images under \"Learn stickers\" and leave the rest."
+      },
+      "show_advanced": {
+        "description": "Show advanced options",
+        "hint": "Hiding only folds them: the only thing folded here is \"Enable FatFish · Sticker Savvy\"; changed values still apply."
+      },
+      "enabled": {
+        "description": "Enable FatFish · Sticker Savvy",
+        "hint": "Off = it stops collecting, learning and sending stickers (a stray [表情包:N] marker is still stripped). To turn the whole plugin off, flip the switch at the top right of its card."
       }
     },
     "show_advanced": {
-      "description": "Show all groups",
-      "hint": "Hiding only folds them; changed values still apply."
+      "description": "Show all groups (old switch)",
+      "hint": "Replaced by \"Tune something else\"; kept hidden so old settings survive."
+    },
+    "show_section": {
+      "description": "Tune something else",
+      "hint": "Pick a section to show just that one; \"Nothing\" folds them, changed values still apply.",
+      "labels": [
+        "Nothing",
+        "Which stickers to collect"
+      ]
     },
     "learn": {
-      "description": "Learn (each qualifying sticker is identified once: name, meaning, when people send it)",
+      "description": "Learn stickers",
       "vision_provider_id": {
         "description": "Vision model (pick a cheap one that can see images)",
-        "hint": "The one setting worth choosing: one call per sticker. Empty = AstrBot's image caption model first, then the chat model (often the priciest; then at most 5 stickers a day). Pick a model with the image capability ticked."
+        "hint": "The one setting worth choosing: one call per sticker; pick a model with the image capability ticked. Empty = AstrBot's image caption model first, then the chat model (often the priciest)."
       },
       "daily": {
         "description": "Max stickers learned per day (vision-model calls)",
-        "hint": "Higher = learns faster and costs more: one vision call (a few hundred to over a thousand tokens) per sticker; the rest wait for tomorrow. Days follow AstrBot's timezone; failed calls don't count. 0 = only reuse what the FatFish image-meme plugin (看图懂梗) already knows; the panel's re-learn button won't call a model either."
+        "hint": "Higher = learns faster and costs more: one vision call per sticker, the rest wait for tomorrow; failed calls don't count; 0 = no vision calls. Falling back to the chat model: at most 5 a day (or this value if smaller)."
       },
       "show_advanced": {
-        "description": "Show this group's advanced options",
+        "description": "Show advanced options",
         "hint": "Hiding only folds them; changed values still apply."
-      }
+      },
+      "hint": "Each sticker posted by several people is recognized once: name, meaning, when people send it."
     },
     "serve": {
-      "description": "Offer and send (show the model candidates, turn its marker into a sticker)",
+      "description": "Send stickers",
       "rate_max": {
         "description": "Max stickers per group per time window",
-        "hint": "Lower = fewer: by default at most 2 in 10 minutes; at the cap that turn gets no candidates (a marker the model writes anyway is not sent). 0 = no limit. The window length is an advanced option."
+        "hint": "Lower = fewer: by default at most 2 in 10 minutes; at the cap that turn sends none. 0 = no limit. The window length is an advanced option."
       },
       "show_advanced": {
-        "description": "Show this group's advanced options",
+        "description": "Show advanced options",
         "hint": "Hiding only folds them; changed values still apply."
-      }
+      },
+      "hint": "Picks a few for the model while it replies; the one it picks is sent."
     }
   }
 }

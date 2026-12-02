@@ -594,8 +594,8 @@ TEXTS = [x for x in D.rglob("*") if x.is_file() and ".git" not in x.parts and "_
 own = "汐" + "米"
 check(TEXTS and not [str(x.relative_to(D)) for x in TEXTS if own in x.read_text(encoding="utf-8")], "插件跟本体机器人是分开的：代码、注释、文档里都没有它的名字", [str(x.relative_to(D)) for x in TEXTS if own in x.read_text(encoding="utf-8")])
 big = "大肥" + "鱼"
-left = [str(x.relative_to(D)) for x in TEXTS if big in x.read_text(encoding="utf-8") and x.name not in ("metadata.yaml", "README.md")]
-check(not left, "系列的旧名只在 metadata 的标签和 README 里（README 里只在文末「鱼力max 系列」那一节：tests/test_docs.py 对）", left)
+left = [str(x.relative_to(D)) for x in TEXTS if big in x.read_text(encoding="utf-8") and x.name not in ("metadata.yaml", "README.md", "详细说明.md")]
+check(not left, "系列的旧名只在 metadata 的标签和 docs/详细说明.md 里（只在文末「鱼力max 系列」那一节：tests/test_docs.py 对）", left)
 
 ok = sum(1 for c, _ in RES if c)
 bad = [m for c, m in RES if not c]

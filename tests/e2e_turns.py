@@ -19,14 +19,22 @@
        图跟着第一句（模型就是在那一句里选的）；前一次选的编号不能被放到最终那条上（最终那条后面不能再跟一张）
   T5 让路（sticker-C6 / 02）：表情包管理器这一轮也要发图 → 我们这张不放、不记发过，日志写「让给表情包管理器」；
      装了 outputpro：只剩表情包的那条照普通图交给它发（不换表情包样式），不会发两遍
+  T6 统一做法十一（v0.3.0）：
+     a 面板改配置（action op=set_conf「每个群一段时间里最多发几张」2 → 5）：插件没重载（开机那一行没再出现、内存里的「最近几轮」还在）、
+       配置文件 data/config/<插件名>_config.json 和 WebUI 读本插件配置的接口（GET /api/v1/plugins/config?plugin_id=…）拿到的都是新值；撤销改回去
+     b 「这一阵」：7211 先别发表情包 1 小时（op hold，scope = 见过的群的 ref）→ 这个群不给候选、不发图（回话照常；「最近几轮」记「面板设了先别发」）；
+       重载插件（跟配置弹窗点保存一样）以后还在、照样拦；撤销（op unhold）以后又给候选、发图；设 / 撤各记一行打码的日志
 最后：日志里没有本插件的 Traceback；隐私守护。号码都是编的 5 位以内的数，名字是编的。
 """
 
 import asyncio
+import json
 import re
 import sys
 import time
 from pathlib import Path
+
+import aiohttp
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fakebot as B  # noqa: E402
@@ -34,9 +42,9 @@ import fakeimg as FI  # noqa: E402
 
 W = B.W
 AMU, XIAOCHENG, LAOWANG, AZHEN = 10001, 20002, 30003, 40004
-GT = {k: 7200 + k for k in range(1, 11)}  # 7201~7210：每个场景一个群（冷却、限频按群算，互不影响）
+GT = {k: 7200 + k for k in range(1, 12)}  # 7201~7211：每个场景一个群（冷却、限频按群算，互不影响）
 NAMES = {AMU: "阿木", XIAOCHENG: "小橙", LAOWANG: "老王", AZHEN: "阿珍"}
-GROUP_NAMES = {g: n for g, n in zip(GT.values(), ("一号工位", "二号工位", "三号工位", "四号工位", "五号工位", "六号工位", "七号工位", "八号工位", "九号工位", "十号工位"))}
+GROUP_NAMES = {g: n for g, n in zip(GT.values(), ("一号工位", "二号工位", "三号工位", "四号工位", "五号工位", "六号工位", "七号工位", "八号工位", "九号工位", "十号工位", "十一号工位"))}
 MOYU_BG, OTHER_BG = (200, 230, 255), (180, 255, 180)
 
 FAKE_TRANSLATOR = '''
@@ -146,6 +154,11 @@ def vision(call):
 def num(prompt, name="摸鱼猫"):
     m = re.search(r"(\d+)\. 「" + re.escape(name) + "」", prompt)
     return m.group(1) if m else None
+
+
+def HEAD_NOT_IN(calls):
+    """这一轮给对话模型的请求里没有我们的候选段（B.HEAD 是候选段的开头那句）"""
+    return all(B.HEAD not in (c.get("text") or "") for c in calls)
 
 
 def first_user(call):
@@ -383,6 +396,80 @@ async def flow(run):
               "装了 outputpro、回复只剩一张表情包：只发了一遍（它自己发、清空了那一条，AstrBot 不再发）", [r["segs"] for r in rows])
         check(imgs and not B.qq_face(imgs[0]), "交给它发的那张是普通图（我们不抢先换成表情包样式）", imgs)
         check("交给 outputpro" in run.log_text(), "日志写了「交给 outputpro 的图片外显发」", [ln for ln in run.log_text().splitlines() if B.TAG in ln][-3:])
+
+        # ═════════ T6 统一做法十一：面板改配置不重载、「这一阵」先别发表情包 ═════════
+        print("\n[T6 统一做法十一：面板改配置（set_conf：save_config，不重载插件）、「这一阵」先别发表情包（真生效、重载插件以后还在、撤销以后恢复）]")
+        cfg_file = run.cdir / f"{B.PNAME}_config.json"
+
+        async def webui_config():
+            """WebUI 读本插件配置的接口（配置弹窗打开时读的就是它）→ (HTTP 状态, config)"""
+            async with aiohttp.ClientSession() as s_:
+                async with s_.get(f"http://127.0.0.1:{run.dash_port}/api/v1/plugins/config", headers=run.hdr, params={"plugin_id": B.PNAME}) as r_:
+                    wd, wcode = await r_.json(content_type=None), r_.status
+            return wcode, ((wd or {}).get("data") or {}).get("config") or {}
+
+        n_boot = run.boots()
+        tot0 = ((await run.state()).get("turns") or {}).get("total") or 0
+        d = await run.action({"op": "set_conf", "key": "serve.rate_max", "value": 5})
+        dd = d.get("data") or {}
+        check(d.get("status") == "ok" and str(dd.get("msg", "")).startswith("改好了：「每个群一段时间里最多发几张」2 → 5，马上生效（不用重载插件）。")
+              and dd.get("undo") == {"op": "set_conf", "key": "serve.rate_max", "value": 2},
+              "a POST action op=set_conf：改好了（回执写原来是多少、不用重载、带撤销）", str(d)[:300])
+        await asyncio.sleep(W(1.5))
+        try:
+            on_disk = json.loads(cfg_file.read_text(encoding="utf-8-sig"))
+        except Exception as e:  # noqa: BLE001
+            on_disk = {"err": repr(e)}
+        check((on_disk.get("serve") or {}).get("rate_max") == 5, "a 配置文件 data/config/<插件名>_config.json 里是新值（AstrBot 自己的 save_config 写的）",
+              {k: on_disk.get(k) for k in ("serve", "err")})
+        wcode, wcfg = await webui_config()
+        check(wcode == 200 and (wcfg.get("serve") or {}).get("rate_max") == 5, "a WebUI 读本插件配置的接口拿到的也是新值（再打开配置弹窗看到的就是它）",
+              (wcode, str(wcfg)[:200]))
+        st1 = await run.state()
+        check(run.boots() == n_boot and tot0 > 0 and ((st1.get("turns") or {}).get("total") or 0) >= tot0,
+              "a 插件没重载：开机那一行没再出现，内存里的「最近几轮」还在（重载 / 重启就清空了）", (run.boots(), n_boot, tot0, (st1.get("turns") or {}).get("total")))
+        check("面板里改了配置「每个群一段时间里最多发几张」：2 → 5" in run.log_text(), "a 审计：日志里记了改了哪一项、原来是多少")
+        d = await run.action(dd.get("undo") or {})
+        await asyncio.sleep(W(1.5))
+        on_disk = json.loads(cfg_file.read_text(encoding="utf-8-sig"))
+        check(d.get("status") == "ok" and (on_disk.get("serve") or {}).get("rate_max") == 2, "a 撤销：改回 2", (on_disk.get("serve") or {}).get("rate_max"))
+
+        g = GT[11]
+        await qq.say(g, AMU, "大家下午好")  # 让插件见过这个群（「这一阵」的选群下拉：见过的群）
+        await asyncio.sleep(W(0.8))
+        seen = (await run.state(full=1)).get("seen") or []  # 带 full=1 才有 raw_id（这一次不进隐私守护）
+        ref = next((x.get("ref") for x in seen if str(x.get("raw_id")) == str(g)), None)
+        plain = (await run.state()).get("seen") or []
+        check(ref and any(x.get("ref") == ref and "raw_id" not in x for x in plain), "b 见过的群里有 7211（默认只给 ref、群#编号、打码的群名）", plain[:3])
+        d = await run.action({"op": "hold", "kind": "nosend", "scope": ref, "hours": 1})
+        dd = d.get("data") or {}
+        rows_h = (dd.get("holds") or {}).get("rows") or []
+        check(d.get("status") == "ok" and str(dd.get("msg", "")).startswith("好了：群#") and "先别发表情包，到" in str(dd.get("msg"))
+              and len(rows_h) == 1 and rows_h[0].get("what") == "先别发表情包" and dd.get("undo") == {"op": "unhold", "id": f"nosend|{ref}"},
+              "b POST action op=hold（7211 先别发表情包 1 小时）：设上了，「现在临时生效的」列出来，带撤销", str(dd.get("msg"))[:200])
+        rows, calls = await turn(g, AMU, "上班好累 想摸鱼 这一阵先别发")
+        trows = ((await run.state()).get("turns") or {}).get("rows") or []
+        check(calls and HEAD_NOT_IN(calls) and not B.img_segs(rows) and "[表情包" not in B.sent_text(rows) and "我也想摸鱼" in B.sent_text(rows)
+              and any(r.get("code") == "paused" for r in trows[:3]),
+              "b 先别发表情包：这个群不给候选、不发图（回话照常）；「最近几轮」记「面板设了先别发表情包」", ([r.get("code") for r in trows[:3]], [r["segs"] for r in rows]))
+        n_boot = run.boots()
+        async with aiohttp.ClientSession() as s_:
+            async with s_.post(f"http://127.0.0.1:{run.dash_port}/api/v1/plugins/{B.PNAME}/reload", headers=run.hdr) as r_:
+                await r_.text()
+        reloaded = await run.wait_boot(n_boot)
+        st2 = await run.state()
+        check(reloaded and ((st2.get("holds") or {}).get("n") or 0) == 1 and ((st2.get("turns") or {}).get("total") or 0) < tot0,
+              "b 重载插件（跟配置弹窗点保存一样：新的实例读存档）以后：「这一阵」那条还在（「最近几轮」清空了：真的重载过）", (reloaded, st2.get("holds")))
+        rows, calls = await turn(g, AMU, "上班好累 想摸鱼 重载以后")
+        check(calls and HEAD_NOT_IN(calls) and not B.img_segs(rows), "b 重载以后照样拦（存的是绝对时间）", [r["segs"] for r in rows])
+        d = await run.action({"op": "unhold", "id": f"nosend|{ref}"})
+        check(d.get("status") == "ok" and str((d.get("data") or {}).get("msg", "")).startswith("撤销了：群#"), "b POST action op=unhold：撤销了", str(d)[:200])
+        rows, calls = await turn(g, AMU, "上班好累 想摸鱼 撤销以后")
+        imgs = B.sent_images(rows)
+        check(calls and "「摸鱼猫」" in calls[0]["text"] and len(imgs) == 1 and B.md5(imgs[0]) == moyu_md5,
+              "b 撤销以后：又给候选、发了图", [r["segs"] for r in rows])
+        logs = [ln for ln in run.log_text().splitlines() if B.TAG in ln and ("面板设了「" in ln or "面板撤销了「" in ln)]
+        check(len(logs) >= 2 and not run.leaks("\n".join(logs)), "b 设、撤各记一行日志（只有群#编号，没有群号）", logs[-2:])
     finally:
         run.stop()
         await qq.close()

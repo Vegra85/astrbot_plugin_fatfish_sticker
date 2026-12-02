@@ -33,6 +33,8 @@
 - 记用法时多记一列 bu：「之前」那几句各是谁说的（hid）—— 有人说别记我时，连他在别人用法里的话一起清掉。
 - 消息里的图给的是本机路径（v0.2.1）：只读本插件数据目录、系统临时目录、AstrBot 的数据目录（get_astrbot_data_path）里的
   （local_ok，按真实路径算：链接指出去的不算）；指到别处的不读，日志说一次。
+- 面板「这一阵」的「先别学新的」（v0.3.0，统一做法十一.4）：这个群 / 所有群设着时，群友发的表情包不记用法、不下载、不算人头
+  （host.hold_why：到点自己恢复）；聊天照样进缓存（给「找」当查询词），已经认好的照发。
 """
 
 import asyncio
@@ -426,6 +428,10 @@ class CollectMod:
             return  # 指令不进聊天（别当成在聊什么、也不算接了上一张表情包）
         self.chat[gid].append((now, uid_h, line[:80], mh))
         if not found:
+            return
+        hold = self.host.hold_why("nolearn", gid)  # 面板「这一阵」（v0.3.0）：这个群 / 所有群先别学新的 —— 表情包不记、不下载、不算人头
+        if hold:  # （聊天照样记着给「找」当查询词；已经认好的照发）
+            logger.debug(f"{TAG} {self.host.masker.gid(gid)} 有人发了表情包，没记：{hold}")
             return
         c = self.lib.make_ctx(gid, uid_h, before, text, now, m=mh, bm=bm, bu=bu)
         umo = str(getattr(event, "unified_msg_origin", "") or "")

@@ -14,7 +14,7 @@
 - 导入的和管理员收的图照样过两道过滤（像素规则 + BAD 词），人数门槛（keep_strengths #1）只对自动收的图有用：这两条路是管理员明确的动作。
 「/表情包 收」（指令，main.cmd_take）：
 - 只认 AstrBot 管理员和 QQ 群主、群管理员（fishkit.authority：看 OneBot 原始消息里的 sender.role，名片、昵称冒充的不算）；
-  私聊里只认 AstrBot 管理员（直接把图跟指令一起发就行）。总开关关着、群不在「只在这些群里开」里：不收。
+  私聊里只认 AstrBot 管理员（直接把图跟指令一起发就行）。「开启」关着、群不在「只在这些群里开」里、面板「这一阵」设了这个群先别学新的：不收。
 - 找图：同一条消息里带的图 → 回复的那条（OneBot get_msg；拿不到退回 AstrBot 收消息时取过的那条）里的第一张；什么图都行（不看 sub_type）。
   回复的那条是说了「别记我」/ 在 collect.skip_users 里的人发的：不收。
 - 下载（照样算每天的下载数）→ 分析 → 去重（库里有了就按它现在的状态回）→ 新的建条目、过第一道规则 → 标 taken、force（跳过人数门槛）
@@ -374,10 +374,11 @@ class IntakeMod:
                 return dict(x, ref=x["url"] or x["file"], sender=(SG.msg_info(d) or {}).get("sender") or "", how="reply")
         return self._from_component(event, rid)
 
-    @staticmethod
-    def refuse(private):
-        if private:
-            return "（系统提示）私聊里只有 AstrBot 管理员能收表情包；群主、群管理员在自己群里回复那张图发「/表情包 收」。"
+    def refuse(self, private):
+        if private:  # 出厂的「管理员 ID」里没有 QQ 号：照 README 私聊发一定被拒 —— 说一句怎么成为 AstrBot 管理员（排查表 23）
+            return ("（系统提示）私聊里只有 AstrBot 管理员能收表情包（要先把自己的 QQ 号加进「管理员 ID」："
+                    + (self.host.where("astrbot:admins_id") or "WebUI 的「管理员 ID」") + "；给机器人私聊发 /sid 能看到自己的号）；"
+                    "群主、群管理员在自己群里回复那张图发「/表情包 收」。")
         return "（系统提示）只有群主、群管理员或 AstrBot 管理员能收表情包。"
 
     @staticmethod
@@ -409,9 +410,12 @@ class IntakeMod:
             logger.info(f"{TAG} {where} 有人想收表情包（{label}）：没权限")
             return self.refuse(not gid)
         if not self.host.on():
-            return "（系统提示）表情包懂你的总开关关着：不收。"
+            return f"（系统提示）「开启 鱼力max · 表情包懂你」关着：不收（打开：{self.host.where('plugin:basic.enabled')}）。"
         if gid and not self.host.group_on(gid):
             return "（系统提示）这个群不在「只在这些群里开」的名单里：不收。"
+        hold = self.host.hold_why("nolearn", gid) if gid else ""  # 面板「这一阵」设了先别学新的：群里的人改不松（谁更严听谁的）
+        if hold:
+            return f"（系统提示）{hold}：这个群先不收新表情包。到点自己恢复，要提前收就让 AstrBot 管理员在面板「这一阵」里撤销。"
         found = await self.find(event)
         if not found or not found.get("ref"):
             return "（系统提示）没找到要收的图：回复那张图发「/表情包 收」，或者把图跟「/表情包 收」一起发。"
@@ -493,7 +497,7 @@ class IntakeMod:
             note = self._serve_note(e, gid, ok="")
             return f"（系统提示）收好了：#{n}「{self._name(e)}」" + (f"—— {mean}" if mean else "") + "。" + note
         if st == "pending":
-            return f"（系统提示）认好了，先进待审（#{n}「{self._name(e)}」）：AstrBot 管理员发 /表情包 通过 {n}，或者在面板「待审」里点通过才发。"
+            return f"（系统提示）认好了，先进待审（#{n}「{self._name(e)}」）：AstrBot 管理员发 /表情包 通过 {n}，或者在面板「表情包库」→「待审」里点通过才发。"
         if st == "reject":
             return f"（系统提示）认完判了不收：{show(e.get('reject'), 30)}（原图删了）。"
         if st == "weak":

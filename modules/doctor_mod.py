@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """体检（sticker-10，批次 8）：「/表情包 体检」「/表情包 试 <一句话>」、开机 / 热重载 / 平台加载完各跑一次、面板 doctor 接口的数据。
 
-这里只收集「事实」（AstrBot 这一层），规则、「哪里不对」表都在 core/checkup（纯函数）：fishkit.host_caps（开机探的，在 host.caps）、
+这里只收集「事实」（AstrBot 这一层），规则、常见问题表都在 core/checkup（纯函数）：fishkit.host_caps（开机探的，在 host.caps）、
 fishkit.session_allows（在群里查时按本群）、fishkit.Clock.doctor、账本（learn.today）、两个存档的 health、让路表（host.yields_now）、
 库的计数、turnlog（serve.turns）。AstrBot 有几份配置文件就每份都查（astrbot_config_mgr.confs，跟活人感 selfcheck.check_all 一样）。
 只读：不调模型、不连外网、不改设置（看图模型那一项只是按 fishkit.pick_provider 的顺序选一下：learn.picked_recent，PICK_TTL 秒内用上一次的）。
@@ -12,10 +12,16 @@ fishkit.session_allows（在群里查时按本群）、fishkit.Clock.doctor、�
 「/表情包 试 <一句话>」：权限同体检。读 message_str、去掉指令前缀；按当前群的冷却、限频、范围和最近的聊天跑 lib.explain
 （serve.explain：跟给候选那一步同一套参数），回显会给哪几张（编号、名字、分数）和别的为什么没给，最多 TRY_LINES 行，打码。
 不调模型、不发图、不记账、不改库。
-开机日志：只把错误、警告一条一行 + 一行汇总（同一个 id + 状态这次运行里写过就不再写）。AstrBot 开机时插件比模型、平台先加载：
+v0.3.0（十.1）：一句话状态、「/表情包 统计」第一行、聊天里的体检、开机日志都交给 fishkit 1.2.0 的 check_headline /
+check_status_line / check_chat / check_log（9 个插件同一套写法）：聊天里只列要处理、建议，提示和正常只数个数。
+开机日志：只把要处理、建议一条一行 + 一行汇总（提示不写成警告；同一个 id + 状态这次运行里写过就不再写）。AstrBot 开机时插件比模型、平台先加载：
 平台一个都没加载、插件又刚起来（BOOT_GRACE 秒内）= 开机中，平台和看图模型两项先 skip；on_platform_loaded 以后 BOOT_DELAY 秒再查一遍
 （等协议端连上；几个平台接连加载只查一次）。
-面板（批次 9 做页面）：doctor 接口的数据（public + 「哪里不对」表 + 最近几轮）、state 里的醒目提示（alerts）和体检条（brief）。
+面板：doctor 接口的数据（public + headline（一句话状态）+ peers（同类插件）+ 最近几轮；要处理 / 建议的项带 faq；
+v0.3.0（十一.2）每一项再带「去改」go：fishkit.check_attach 从 ref 推，白名单里的项面板就地改、别的给直达地址 + 点法）、
+state 里的醒目提示（alerts，老字段留着）和体检汇总（brief）。
+「/表情包 体检」（十一.2）：要处理、建议照列，再加最要紧的 2 条提示（「新手先做」在前），最后一行写面板在哪；私聊里被拒时说一句
+怎么成为 AstrBot 管理员（出厂的「管理员 ID」里没有 QQ 号）。
 """
 
 import asyncio
@@ -231,6 +237,16 @@ class DoctorMod:
         }
 
     @staticmethod
+    def _cfg_name(cfg, profiles):
+        """这个群生效的那份 AstrBot 配置 → 它的名字（profiles 里同一个对象的那份）；只有一份 / 认不出 → ''"""
+        if isinstance(cfg, C.Err) or cfg is None or not isinstance(profiles, list) or len(profiles) < 2:
+            return ""
+        for name, conf in profiles:
+            if conf is cfg:
+                return str(name or "")
+        return ""
+
+    @staticmethod
     def _try(fn, why):
         try:
             return fn()
@@ -264,17 +280,19 @@ class DoctorMod:
                 f["vision"] = C.Err(f"选模型出错（{type(e).__name__}）")
         f["spend"] = self._try(self.spend, "读账本出错")
         f["store"] = self._try(self.store, "读存档状态出错")
-        f["tz"] = self._try(lambda: {"label": h.clock.label(), "doctor": h.clock.doctor()}, "读时区出错")
-        f["yields"] = self._try(lambda: list(h.yields_now()), "读让路表出错")
+        f["tz"] = self._try(lambda: {"label": h.clock.label(), "doctor": h.clock.doctor(), "name": h.clock.name()}, "读时区出错")
+        f["yields"] = self._try(lambda: list(h.yields_now()), "读同类插件表出错")
         f["family"] = {"seememe": h.peer(SEEMEME) is not None, "aiguard": h.peer(AIGUARD) is not None,
                        "alive": h.peer(ALIVE) is not None}
         f["counts"] = self._try(h.lib.counts, "读库出错")
         f["pending_max"] = LM.PENDING_MAX
+        f["holds"] = self._try(lambda: {"n": len(h.holds.rows())}, "读「这一阵」出错")  # 只给个数（群里也看得到，不点别的群）
         gid = fk.group_id_of(event) if event is not None else ""
         if gid:
             m = h.masker
             g = {"show": m.gid(gid), "key": m.key("g", gid), "serve_on": h.serve_on(gid), "collect_on": h.collect_on(gid)}
             g["cfg"] = self._try(lambda: h.context.get_config(umo=umo), "读这个群的配置出错")
+            g["cfg_name"] = self._cfg_name(g["cfg"], f.get("profiles"))  # 这个群跟的是哪份配置文件（「这个群会走流式」那一项写出来）
             try:
                 ok, why, how = await fk.session_allows(h.context, umo, PLUGIN_NAME, group_id=gid, need_llm=True)
                 g["session"] = {"ok": bool(ok), "why": str(why or ""), "how": str(how or "")}
@@ -313,26 +331,34 @@ class DoctorMod:
             if self._gated(gkey, "deny"):
                 return ""
             logger.info(f"{TAG} {self.host.serve._where(event)} 有人想看体检（{label}）：没权限")
-            return C.DENY
+            return C.DENY if fk.group_id_of(event) else self.deny_private()
         if self._gated(gkey, "doctor"):
             return ""
         rep = await self.report(event)
         private = not fk.group_id_of(event)
-        return C.to_chat(rep, C.visible(rep.get("items"), scope), max_items=C.PRIVATE_MAX if private else C.CHAT_MAX,
-                         panel=bool(getattr(self.host, "web_ok", False)), private=private)
+        # 十.1 的聊天格式（fishkit.check_chat）：要处理 / 建议照列（群里最多 6 条），十一.2 再加最要紧的 2 条提示（「新手先做」在前），
+        # 最后一行写面板在哪；全局那项和本群那项一样的只列一次
+        items = C.dedupe(C.visible(rep.get("items"), scope))
+        return fk.check_chat(dict(rep, items=items), limit=C.PRIVATE_MAX if private else C.CHAT_MAX,
+                             panel=bool(getattr(self.host, "web_ok", False)), tips=2, panel_at=self.host.panel_at())
+
+    def deny_private(self):
+        """私聊里不是 AstrBot 管理员：拒绝，再说一句怎么成为 AstrBot 管理员（出厂的「管理员 ID」里没有 QQ 号，照 README 私聊发一定被拒）"""
+        return (C.DENY + "私聊里只认 AstrBot 管理员：要先把自己的 QQ 号加进「管理员 ID」（"
+                + self.host.where("astrbot:admins_id") + "；给机器人私聊发 /sid 能看到自己的号）。")
 
     async def summary_line(self, event=None):
-        """「/表情包 统计」第一行加的那句；出错 → ''"""
+        """「/表情包 统计」第一行加的那句（fishkit.check_status_line）：「体检：正常」/「体检：有 1 件事要处理（发 /表情包 体检 看）」；出错 → ''"""
         try:
             rep = await self.report(event)
             _k, scope = self._scope_of(event) if event is not None else ("", "global")
-            return C.summary_line(C.visible(rep.get("items"), scope))
+            return fk.check_status_line(fk.check_counts(C.visible(rep.get("items"), scope)), C.CMD)
         except Exception as e:  # noqa: BLE001
             self.host.warn_once("doctor_sum", f"体检汇总出错（不影响统计）：{e!r}"[:200], 600)
             return ""
 
     async def boot(self, why="开机"):
-        """开机 / 热重载 / 平台加载完：跑一遍全局的，日志里只写错误、警告（一条一行）+ 一行汇总 → 写了哪几行"""
+        """开机 / 热重载 / 平台加载完：跑一遍全局的，日志里只写要处理、建议（一条一行，fishkit.check_log；提示不写成警告）+ 一行汇总 → 写了哪几行"""
         try:
             rep = await asyncio.wait_for(self.report(None, force=True), BOOT_TIMEOUT)
         except asyncio.TimeoutError:
@@ -341,9 +367,11 @@ class DoctorMod:
         except Exception as e:  # noqa: BLE001
             logger.warning(f"{TAG} 体检出错（不影响使用）：{e!r}"[:200])
             return []
-        lines = C.to_log(rep, why=why, skip_ids=self.logged)
-        for x in rep.get("items") or []:
-            if x.get("status") in ("error", "warn"):
+        items = list(rep.get("items") or [])
+        new = [x for x in items if (x.get("id"), x.get("status")) not in self.logged]  # 这次运行里写过的不再写（汇总照全部算）
+        lines = fk.check_log(dict(rep, items=new), cmd=C.CMD, why=why)[:-1] + fk.check_log(rep, cmd=C.CMD, why=why)[-1:]
+        for x in items:
+            if C.level(x) in ("error", "warn"):
                 self.logged.add((x.get("id"), x.get("status")))
         for ln in lines[:-1]:
             logger.warning(f"{TAG} {ln}")
@@ -368,14 +396,17 @@ class DoctorMod:
 
     # ───────── 面板（批次 9 做页面；这里先把数据备好）─────────
     def brief(self):
-        """面板顶上的体检条：最近一次全局体检的汇总 + 头几条问题的标题（没跑过 → None；不在这里跑）"""
+        """state 里顺带的体检汇总（面板外壳的状态块读 doctor 接口；这份给别的地方看）：最近一次全局体检的五级个数、
+        一句话状态（headline）、头几条要处理 / 建议的标题、「/表情包 统计」那句（line）；没跑过 → None（不在这里跑）"""
         rep = self.last
         if not isinstance(rep, dict):
             return None
-        probs = C.problems(rep.get("items") or [])
-        return {"at": rep.get("at"), "summary": C.counts(rep.get("items") or []),
-                "top": [{"id": x.get("id"), "status": x.get("status"), "tip": bool(x.get("tip")), "title": x.get("title")} for x in probs[:3]],
-                "line": C.summary_line(rep.get("items") or [])}
+        items = list(rep.get("items") or [])
+        c = fk.check_counts(items)
+        probs = C.problems(items)
+        return {"at": rep.get("at"), "summary": c, "headline": C.scrub(fk.check_headline(c, items)),
+                "top": [{"id": x.get("id"), "status": x.get("status"), "title": x.get("title")} for x in probs[:3]],
+                "line": fk.check_status_line(c, C.CMD)}
 
     def alerts(self, vision=None):
         """面板顶部三种醒目提示要的数据（批次 9 显示）→ [{"id", "level", "text"}]：
@@ -396,27 +427,35 @@ class DoctorMod:
                 where = "、".join(dict.fromkeys(w for w in seen if w))[:60]
                 out.append({"id": "stream", "level": "error",
                             "text": f"开着流式输出，这个插件现在不发图（{why}）" + (f"：最近 {where}" if where else "")
-                            + "。改：打开「开着流式输出时也发」，或者关掉 AstrBot 的流式输出"})
+                            + f"。改：{h.where('plugin:serve.streaming')}→ 打开；或者关掉 AstrBot 的「流式输出」"
+                            + f"（{h.where('astrbot:provider_settings.streaming_response')}）"})
         except Exception:  # noqa: BLE001
             pass
         v = vision if isinstance(vision, dict) else (h.learn.picked or {})
         if v and not v.get("ok"):
             out.append({"id": "vision", "level": "error",
-                        "text": "没有能看图的模型：新图认不了（只能用看图懂梗认过的）。改：本插件配置 → 认 → 选一个能看图的便宜模型"})
+                        "text": "没有能看图的模型：新图认不了（只能用看图懂梗认过的）。改：" + h.where(C.VISION) + "→ 选一个能看图的便宜模型"})
         try:
             c = h.lib.counts()
             if not int(c.get("ok") or 0) and not int((c.get("src") or {}).get("import") or 0):
-                out.append({"id": "empty", "level": "warn",
-                            "text": "库里能发的 0 张、也没导入过：群里有几个人发过同一张才会认；装了表情包管理器的话，把它的包文件夹复制到本插件数据目录的 import_packs/ 下，点「导入」一键导"})
+                out.append({"id": "empty", "level": "info",
+                            "text": "库里能发的 0 张、也没导入过：群里有几个人发过同一张才会认；装了表情包管理器的话，把它的包文件夹复制到 "
+                                    f"{C.DATA_DIR}import_packs/ 下，再在「表情包库」页签最下面「导入」一键导"})
         except Exception:  # noqa: BLE001
             pass
         return [dict(a, text=fk.scrub_digits(a["text"])) for a in out]
 
     async def panel_data(self, force=False):
-        """面板 doctor 接口：全局体检（public）+「哪里不对」表 + 最近几轮（所有群，新的在前）"""
+        """面板 doctor 接口（十.2）：全局体检（public：五级 summary、要处理 / 建议的项带 faq、peers）+ headline（一句话状态，
+        fishkit.check_headline：跟「/表情包 体检」第一行同一句）+ 最近几轮（所有群，新的在前）。不再带「哪里不对」那张表（十.2：页签去掉了）"""
         rep = await self.report(None, force=force)
-        d = C.public(rep)
-        d["faq"] = C.faq_rows(self.load_schema())
+        items = list(rep.get("items") or [])
+        d = C.public(rep, headline=C.scrub(fk.check_headline(fk.check_counts(items), items)))
+        # 十一.2：每一项的「去改」（go）从 ref 推 —— 白名单里的项面板就地改（选模型带 models），别的给直达地址 + 点法；
+        # go 里有现在的值：不进体检缓存，每次现算
+        h = self.host
+        d = fk.check_attach(d, schema=self.load_schema(), plugin=PLUGIN_NAME, name=C.NAME, astrbot=h.astrbot_ver(),
+                            conf=h.confedit(), models=fk.model_choices(h.context, value=str(h.sub("learn").get("vision_provider_id") or "")))
         d["turns"] = self.turns_view()
         return d
 
@@ -488,7 +527,8 @@ class DoctorMod:
                          + ("；不算上限会给：" + self._names(would, score=True) if would else ""))
         else:
             scope = "私聊只发通用的图（至少 2 个群用过的、导入的），库里没有" if res.get("private") else "能发的都不在这个群的范围里"
-            why = {"empty": "库里还没有能发的", "scope": scope}.get(str(res.get("why") or ""), "一张都对不上")
+            why = {"empty": "库里还没有能发的（不想等：导入一个包，或者回复一张图发「/表情包 收」）", "scope": scope}.get(
+                str(res.get("why") or ""), "一张都对不上")
             lines.append("不给：" + why)
         body, counts = [], []  # 一类一行；不算候选的两类（不收、还没认）只说几张，合成最后一句
         for code, say in LIB.EXPLAIN.items():

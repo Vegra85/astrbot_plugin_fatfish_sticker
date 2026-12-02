@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""面板（AstrBot WebUI → 插件 → 打开页面）和指令的文字
+"""面板（WebUI 左侧「扩展功能」→「表情包懂你面板」）和指令的文字
 
 面板接口（register_web_api；main._register_web 只在 find_spec("astrbot.api.web") 找得到时注册）—— 一律回 {status: ok, data}，
 出错 {status: error, message: 一句人话}（桥会拆出 data、把 message 抛给页面）：
@@ -14,9 +14,13 @@
        老字段一个没改名（e2e I 在用）：counts 的 ok / reject / ban / today.sent；list 每张的 id、no、name、people、uses、thumb、
        meaning、src、kind、state、reject、reject_by、sent；peers 的 {name, label, on}。weak 那张的 state_name 按子状态写
        （「认了但把握不够」/「认好了、原图没存着（下次有人发时存回来）」）；state 本身照旧是 weak。
-  GET  doctor ?force=1 → 体检（统一做法三.2 的结构，缓存 60 秒；force =「重新检查」；refresh=1 / fresh=1 也认）+「哪里不对」表（faq）+ 最近几轮
-  GET  spend  → 花费页（统一做法四.5）：每个用途一行 —— 用哪个模型、今天次数 / 上限、token、估算花费、7 天 / 30 天、失败 / 熔断、
-       到上限以后怎样；批次 9 多 cols（表头）和每行的 *_text（页面直接显示的字，数都过 fmt_count）
+       v0.3.0（十.2）多一样：recent（最近学到的几张，带缩略图：面板「最有用的那一块」），老字段一个没动。
+  GET  doctor ?force=1 → 体检（统一做法三.2 的结构，缓存 60 秒；force =「重新检查」；refresh=1 / fresh=1 也认）+ headline（一句话状态）
+       + peers（同类插件）+ 最近几轮；v0.3.0 起不再带「哪里不对」那张表（要处理 / 建议的项自己带 faq）
+  GET  spend  → 花费（统一做法四.5）：每个用途一行 —— 用哪个模型、今天次数 / 上限、token、估算花费、7 天 / 30 天、失败 / 连续失败先停、
+       到上限以后怎样；批次 9 多 cols（表头）和每行的 *_text（页面直接显示的字，数都过 fmt_count）。
+       v0.3.0（十.2，面板外壳的「花了多少（细账）」四列表）：brief {calls, cap, money, off}（状态块第二行最后那一项）、每行 use / paused、
+       money（填了价格才有：「约 ¥x」）、notes（表下面的小字）；钱一律按 fishkit.money_cny 写成人民币。
   POST action（op 是白名单 OPS，别的一律报错不改）：
        {op: ban / unban / redo, id} 禁用 / 解禁 / 重新认；{op: local, id, on} 只在原群发；{op: approve / decline, id} 待审的能发 / 不收
        {op: edit, id, name? / text? / meaning? / usage?}（批次 9）：改名字、图上的字、意思、一般用来 —— 写进 learned、改过的字段名记进
@@ -26,16 +30,25 @@
            导入的先从原包补回原图（补不回来就不动它）
        {op: ban_many, ids, on[, code]} / {op: redo_weak[, ids][, code]}（批次 9）：批量禁用 / 解禁、「把握不够」的批量排进重新认
            （自动认那一路：learn 用途、受每天和每小时的名额约束，一次最多排今天还能认的那么多张）——
-           不带 code = 只回「会动哪些、一共几张」+ 60 秒的确认码，带码再调才做；做完动态记录写一条汇总（只写「面板」和做了什么）
+           不带 code = 只回「会动哪些、一共几张」+ 60 秒的确认码，带码再调才做；做完动态记录写一条汇总（只写「面板」和做了什么）。
+           v0.3.0：预览的回执另带 confirm {code, title, sec, ok}（面板外壳 P.act 认这个：自动问一句、确认了带上 code 再调一次）
        {op: reveal, refs}（统一做法四.4）：fishkit.panel_reveal —— 只认这次运行里 Masker 发出去过的 ref，回 {ids: {ref: 原号}}，不写日志
        {op: packs} / {op: import, pack[, code]} / {op: ban_source, src, on, pack?[, code]}（批次 7：导入、按来源整批禁用 / 解禁）
        单张的操作回这一页的状态 + msg（e2e I：data.msg、data.counts）。
   GET  export ?mode=each|per|group → 导出成表情包管理器（meme_manager）的包（zip 下载）：一张一个分类（默认；per 是它的别名）/ 按意思归类（批次 7）。
        落盘的文件名带时间戳 + 随机后缀（两个人同时导出不撞车），给用户下载的文件名不变；exports/ 里只留最近几份。
+  v0.3.0（统一做法十一）多几个 op，回的照旧是这一页的状态 + msg（能撤的另带 undo）：
+       {op: set_conf, key, value} / {op: conf_ack, key}：面板就地改本插件配置（main.CONF_PANEL 白名单，fishkit ConfEdit：按 schema 校验、
+           save_config，两版都不重载插件；被开着的配置弹窗盖回去时 state.conf_overridden 列出来）；
+       {op: hold, kind: nosend | nolearn, scope: * | p | 见过的群的 ref, hours | until: "morning"} / {op: unhold, id}：「这一阵」
+           （fishkit Holds，到点自己恢复；「先别学新的」不收私聊）；
+       {op: gunban, id, ref}：群主 / 群管理员在群里「/表情包 禁」关掉的「本群不发」，面板上撤掉一个群的（ref 是这一页发出去过的群 ref）。
+       state 多 holds（现在临时生效的）、seen（选群下拉：见过的群，只有 ref 和打码的编号、群名）、conf_overridden；
+       列表里本群不发的那几张多 off（[{ref, show}]：哪几个群里不发）。
 隐私：面板接口默认不回原群号 —— 「只在这些群里开」回个数和「群#xxxx」（fishkit 的 panel_item：ref + show，原号不在 JSON 里），
 full=1 才在同一条里加 raw；收 / 发各自的群名单只回个数；collect.skip_users 一个字都不回；动态记录里本来就不写群号和操作者名字（lib）；
 改词条的日志、动态记录只写编号和改了哪几项（不写改成了什么）；导出的包过 fishkit 的 scrub_digits（5 位以上的数字打掉）；花费页只有数字。
-面板不改 AstrBot 和本插件的配置（统一做法四.6）：要改的只写「去哪改」。
+面板改配置只限 main.CONF_PANEL 那几项（统一做法十一.3，盖过四.6）；别的只写「去哪改」（fishkit 的位置表，host.where）。
 """
 
 import asyncio
@@ -62,7 +75,8 @@ SPEND_ROWS = (  # 用途 → (名字, 到上限以后)
     (LM.FEATURE_MANUAL, "面板上点「重新认」",
      "到上限以后：今天面板上的「重新认」点不了；自动认和收、找、发照常（「每天最多认几张」填 0 时这一路也不调）"),
 )
-SPEND_COLS = ("用途", "用哪个模型", "今天次数 / 上限", "今天 token（输入 / 命中缓存 / 输出）", "估算花费", "7 天", "30 天", "失败 / 熔断")
+SPEND_COLS = ("用途", "用哪个模型", "今天次数 / 上限", "今天 token（输入 / 命中缓存 / 输出）", "估算花费", "7 天", "30 天", "失败 / 连续失败先停")
+RECENT_N = 4  # 面板「最近学到的」最多几张（v0.3.0，十.2「最有用的那一块」；十一：减到 4 张，把握这类数挪进表情包库）
 
 PAGE = 40
 GROUPS_SHOW = 50  # 「只在这些群里开」最多列几个编号
@@ -70,24 +84,29 @@ GROUPS_SHOW = 50  # 「只在这些群里开」最多列几个编号
 # 兄弟插件（FAMILY）一直列；让路表里的插件装了才列，表情包管理器（PANEL_ALWAYS）没装也列。state 里的结构还是 {name, label, on}
 PEERS = {f["name"]: f["label"] for f in Y.FAMILY}
 PEERS.update({e["names"][0]: e["label"] for e in Y.PLUGINS if e["id"] in Y.PANEL_ALWAYS})
-STATE_NAME = {
+STATE_NAME = {  # v0.3.0（十一）：「在跟踪」「等着认」「原图没存着」换成一看就懂的说法（体验调研）
     "ok": "能发",
     "pending": "待审（认好了，点「通过」才发）",
     "weak": "认了但把握不够",
-    "wait": "够格了、等着认",
-    "ban": "禁用了",
+    "wait": "够人数了、排队认",
+    "ban": "禁用了（所有群都不发）",
     "reject": "不收",
-    "track": "在跟踪（用的人还不够）",
+    "track": "见过、人数还不够",
 }
 SUB_NAME = {  # 批次 9：weak 的两种（lib.sub_of）
     "unsure": "认了但把握不够",
-    "nofile": "认好了、原图没存着（下次有人发时存回来）",
+    "nofile": "原图没了、认不了（下次有人发时存回来）",
 }
 SRC_NAME = {"group": "群里学的", "import": "导入的", "take": "管理员收的", "manual": "人改过的", "seememe": "看图懂梗认的"}
-ITEM_OPS = ("ban", "unban", "redo", "local", "approve", "decline", "edit", "clear_manual")  # 对一张的操作（要 id）
+ITEM_OPS = ("ban", "unban", "redo", "local", "approve", "decline", "edit", "clear_manual", "gunban")  # 对一张的操作（要 id）
 BATCH_OPS = ("packs", "import", "ban_source")  # 批量的（不要 id；会改东西的先预览、再带确认码；intake_mod）
 BULK_OPS = ("ban_many", "redo_weak")  # 批次 9：选中的几张 / 把握不够的（先预览、再带确认码；这里做）
-OPS = ITEM_OPS + BATCH_OPS + BULK_OPS + ("reveal",)  # action 的白名单
+CTL_OPS = ("set_conf", "conf_ack", "hold", "unhold")  # v0.3.0（统一做法十一）：面板改配置、「这一阵」（不要 id）
+OPS = ITEM_OPS + BATCH_OPS + BULK_OPS + CTL_OPS + ("reveal",)  # action 的白名单
+# 「这一阵」（十一.4）：只做收紧的。nosend：所有群 / 某个群 / 私聊先别挑图、发图（回话照常）；nolearn：所有群 / 某个群先别记新发的表情包
+HOLD_KINDS = {"nosend": "先别发表情包", "nolearn": "先别学新的"}
+HOLD_TAIL = {"nosend": "这期间回话照常，只是不挑图、不发图。", "nolearn": "这期间那里新发的表情包先不记（已经认好的照发）。"}
+STALE = "页面过期了：刷新一下再选"
 BULK_MAX = 200  # 批量一次最多几张
 FULL_LOG_SEC = 300  # 「显示完整号码」：不是刚打开的那种 full=1，多久只记一行日志
 Q_MAX = 40  # 搜索框最多几个字
@@ -164,6 +183,10 @@ class PanelMod:
             for r, th in zip(rows, await asyncio.to_thread(self._read_thumbs, paths)):
                 r["thumb"] = th
         d["thumbs"] = bool(thumbs)
+        rec = d.get("recent") or []  # 「最近学到的」几张：一直带缩略图（最多 RECENT_N 张）
+        paths = [self.host.thumb_path(self.lib.get(r["id"])) if r.get("file") else None for r in rec]
+        for r, th in zip(rec, await asyncio.to_thread(self._read_thumbs, paths)):
+            r["thumb"] = th
         d["vision"] = LM.LearnMod.label(p)
         d["vision_how"] = str(p.get("how") or "")
         d["vision_chat"] = bool(p.get("chat_model"))
@@ -191,6 +214,8 @@ class PanelMod:
                 r["state_name"] = SUB_NAME[r["sub"]]
             else:
                 r["state_name"] = STATE_NAME.get(r["state"], r["state"])
+            if r.get("off_groups"):  # v0.3.0：哪几个群里不发（群主 / 群管理员在群里禁的）—— 只给 ref 和群#编号，面板能一个个撤
+                r["off"] = self.off_view(r["id"], full)
         k, cool, rmax, win = self.host.serve.conf()
         counts = self.lib.counts(now)
         counts["quota_left"] = self.host.learn.left()  # 库里的名额和账本（对话模型那一路更少）取小的；熔断中 = 0
@@ -232,6 +257,7 @@ class PanelMod:
             "list": rows,
             "total": total,
             "page": page,
+            "list_state": state if state in STATE_NAME else "",  # v0.3.0：这一页按哪个状态筛的（面板「表情包库」认得出回来的是不是这一页）
             "page_size": PAGE,
             "q": q,
             "src": src,
@@ -240,11 +266,60 @@ class PanelMod:
             "edit": EDIT_INFO,
             "batch_max": BULK_MAX,
             "log": self.lib.log[-30:][::-1],
+            "recent": self.recent(),  # v0.3.0（十.2）：最近学到的几张（面板「最有用的那一块」；缩略图在 snapshot_async 里读）
             "day": self.lib.day_key(now),
             "store": self.host.store_health(),
             "doctor": self._doctor_brief(),  # 批次 8：体检条（最近一次全局体检；没跑过 = None）
             "turns": self._turns(20, full),  # 批次 8：最近几轮为什么没发（只有群#编号；full=1 时多 raw）
+            # v0.3.0（统一做法十一）：「这一阵」现在临时生效的、选群下拉（见过的群：ref + 打码的编号、群名）、被配置弹窗盖回去的配置
+            "holds": self.host.holds.view(),
+            "seen": self.host.seen.view(full=bool(full)),
+            "conf_overridden": self.host.confedit().overridden(),
         }
+
+    def off_view(self, eid, full=False):
+        """这张在哪几个群里不发（lib.off_list：conv_key「平台:GroupMessage:群号」）→ [{ref, show}]（panel_item：ref 能带回来撤；
+        full 时多 raw）；原号不进 JSON"""
+        out = []
+        m = self.host.masker
+        for key in self.lib.off_list(self.lib.get(eid))[:GROUPS_SHOW]:
+            gid = str(key).rsplit(":", 1)[-1]
+            if not gid:
+                continue
+            it = m.panel_item("g", gid)
+            if full:
+                raw = m.reveal(it.get("ref"))
+                if raw:
+                    it["raw"] = str(raw)
+            out.append(it)
+        return out
+
+    def recent(self, n=RECENT_N):
+        """最近学到的几张（按认好的时间新的在前；判了不收的、只在跟踪的不算）→ [{id, no, name, meaning, usage, state, state_name, src, origin,
+        conf, t, file, people, sent, thumb: ""}]（缩略图 snapshot_async 在线程里读）。只有编号、名字、意思，没有号码"""
+        rows = []
+        for e in self.lib.items.values():
+            L = e.get("learned") if isinstance(e.get("learned"), dict) else None
+            if not L or e.get("reject"):
+                continue
+            try:
+                t = int(L.get("t") or 0)
+            except (TypeError, ValueError):
+                t = 0
+            rows.append((t, e, L))
+        rows.sort(key=lambda x: -x[0])
+        out = []
+        for t, e, L in rows[: max(0, int(n))]:
+            st = self.lib.state_of(e)
+            sb = self.lib.sub_of(e)
+            out.append({
+                "id": e["id"], "no": int(e.get("no") or 0), "name": L.get("name") or e.get("mface") or "",
+                "meaning": L.get("meaning") or "", "usage": L.get("usage") or "", "state": st,
+                "state_name": SUB_NAME[sb] if st == "weak" and sb in SUB_NAME else STATE_NAME.get(st, st),
+                "src": L.get("src") or "", "origin": self.lib.source_of(e), "conf": int(L.get("conf") or 0), "t": t,
+                "file": bool(e.get("file")), "people": len(e.get("people") or []), "sent": int(e.get("sent") or 0), "thumb": "",
+            })
+        return out
 
     def _doctor_brief(self):
         try:
@@ -282,7 +357,7 @@ class PanelMod:
         """装了的那几个让路的插件：我们让了什么、去哪关（给面板 / 以后的体检；没装的不列）"""
         act = set(self.host.yields_now())
         return [{"id": r["id"], "label": r["label"], "what": r["what"], "where": r["where"]}
-                for r in Y.rows(act) if r["kind"] == "plugin" and r["on"]]
+                for r in Y.rows(act, where=self.host.where) if r["kind"] == "plugin" and r["on"]]
 
     def groups(self, full=False):
         """「只在这些群里开」→ {"n": 几个群（0 = 所有群）, "items": [{"ref", "show": "群#xxxx"}…]}；不回原群号。
@@ -346,10 +421,10 @@ class PanelMod:
 
     @staticmethod
     def _span_text(w):
-        """7 天 / 30 天那一格：「12 次 · 3.4千 token（· $0.0123）」"""
+        """7 天 / 30 天那一格：「12 次 · 3.4千 token（· 约 ¥0.09）」（v0.3.0 起钱按 fishkit.money_cny 写成人民币）"""
         s = f"{fk.fmt_count(w.get('calls', 0))} 次 · {fk.fmt_count(w.get('tokens', 0))} token"
         if w.get("cost") is not None:
-            s += f" · ${float(w['cost']):.4f}"
+            s += f" · 约 {fk.money_cny(float(w['cost']))}"
         if w.get("fail"):
             s += f"（没成 {fk.fmt_count(w['fail'])} 次）"
         return s
@@ -363,7 +438,8 @@ class PanelMod:
         now = self.lib.now()  # 跟库、账本同一个钟
         pr = self.prices()
         until = L.breaker_until()
-        model = LM.LearnMod.label(p) or ("没有能看图的模型（" + str(p.get("how") or "认不了") + "）")
+        model = LM.LearnMod.label(p) or ("没有能看图的模型（" + str(p.get("how") or "认不了") + "）：去选一个（"
+                                         + self.host.where("plugin:learn.vision_provider_id") + "）")
         rows, tot = [], {"calls": 0, "in": 0, "hit": 0, "out": 0, "est": 0}
         for feat, name, after in SPEND_ROWS:
             t, w7, w30 = self.window(feat, 1, now), self.window(feat, 7, now), self.window(feat, 30, now)
@@ -378,15 +454,23 @@ class PanelMod:
                 if L.streak:
                     bits.append(f"连续没成 {L.streak} 次（{LM.BREAK_FAILS} 次就先歇 {LM.BREAK_SEC // 60} 分钟）")
                 if until:
-                    bits.append(f"熔断中：{brk['hm']} 之前先不认")
+                    bits.append(f"连续失败，先停到 {brk['hm']}")
                 fail_text = "；".join(bits) or "没有"
             else:
-                fail_text = (f"今天没成 {fk.fmt_count(t['fail'])} 次（不扣名额）；" if t["fail"] else "") + "不看熔断（管理员亲手点的）"
+                fail_text = (f"今天没成 {fk.fmt_count(t['fail'])} 次（不扣名额）；" if t["fail"] else "") + "不受「连续失败先停」管（管理员亲手点的）"
             today = dict(t, cap=cap, tokens=t["in"] + t["hit"] + t["out"])
             c_today = self.cost(t, pr)
+            # 外壳 1.3.0 在每一路下面画 where（统一做法十一.5）：上限在哪改（自动认那一路没另选看图模型时最多 CHAT_DAILY 张，写明）
+            if feat == LM.FEATURE:
+                where = ("上限在 " + self.host.where("plugin:learn.daily") + " 改"
+                         + (f"（在用对话模型认图：每天最多 {LM.CHAT_DAILY} 张，另选一个看图模型就按这一项算）" if p.get("chat_model") else ""))
+            else:
+                where = f"每天最多 {LM.MANUAL_DAILY} 次（管理员亲手点的）；「每天最多认几张」填 0 时这一路也不调"
             rows.append(
                 {
                     "feature": feat,
+                    "use": name,  # 面板外壳（十.2）的「用途」那一格
+                    "paused": (brk.get("hm") or "") if brk.get("until") else "",  # 面板外壳：连续失败、停到几点（没停 → ""）
                     "name": name,
                     "model": model,
                     "chat_model": bool(p.get("chat_model")),
@@ -404,6 +488,7 @@ class PanelMod:
                     "d7_text": self._span_text(d7),
                     "d30_text": self._span_text(d30),
                     "fail_text": fail_text,
+                    "where": where,
                 }
             )
         tok = tot["in"] + tot["hit"] + tot["out"]
@@ -412,8 +497,17 @@ class PanelMod:
             head = f"今天额外花了约 ${c:.4f}（只算本插件自己调的看图模型，不含正常回话）"
         else:
             head = f"今天额外调看图模型 {tot['calls']} 次、约 {fk.fmt_count(tok)} token（没填价格，只显示 token；不含正常回话）"
-        schema = self._schema()
+        auto = next((r for r in rows if r["feature"] == LM.FEATURE), None) or {}
+        cap_auto = int((auto.get("today") or {}).get("cap") or 0)
+        money = fk.money_cny(c) if c else ""  # 填了价格、今天花了才写（价格配置是美元，按 fishkit.USD_CNY 折成人民币）
+        notes = []
+        if c is None:
+            notes.append("价格那三项不在配置页显示了（改过的照样生效）：没填就只记次数和 token，不折算成钱。")
+        notes.append(f"「今天」按{self.host.clock.label()}（AstrBot「系统设置」里的时区）分天。")
         return {
+            "brief": {"calls": int(tot["calls"]), "cap": cap_auto, "money": money, "off": self.lib.daily <= 0},
+            "money": f"约 {money}" if money else "",
+            "notes": notes,
             "day": self.host.ledger.day(now),
             "tz": self.host.clock.label(),
             "headline": head,
@@ -421,9 +515,9 @@ class PanelMod:
             "priced": c is not None,
             "cols": list(SPEND_COLS),
             "rows": rows,
-            "note": "认图之外不额外调模型：找候选、换图都不花钱。数字每天一条汇总、留 30 天，没有原话。",
-            "price_where": C.plugin_where("learn.price_miss", schema),
-            "cap_where": C.plugin_where("learn.daily", schema),
+            "note": "只有认图会额外调模型（一张图调一次看图模型）；挑图、换图、体检都不花钱。数字每天一条汇总、留 30 天，没有原话。",
+            "price_where": self.host.where("plugin:learn.price_miss"),  # 价格三项不在配置页显示（这句就写「不在配置页显示」）
+            "cap_where": self.host.where("plugin:learn.daily"),
         }
 
     def _schema(self):
@@ -453,7 +547,7 @@ class PanelMod:
             return {"status": "ok", "data": await self.doctor(force)}
         except Exception as e:  # noqa: BLE001
             self.host.warn_once("panel_doctor", f"面板体检出错：{e!r}"[:200], 60)
-            return {"status": "error", "message": f"体检出错了（{type(e).__name__}），详情看日志"}
+            return {"status": "error", "message": f"体检出错了（{type(e).__name__}）（看日志：WebUI 左侧「数据与日志」→「日志」）"}
 
     # ───────── 读状态（轮询）─────────
     @staticmethod
@@ -512,18 +606,24 @@ class PanelMod:
             return _err(f"不认识的操作：{fk.clip(op, 20)}")
         if op == "reveal":
             return self.reveal(body)
+        if op in CTL_OPS:
+            try:
+                return await self._ctl(op, body)
+            except Exception as e:  # noqa: BLE001
+                self.host.warn_once("panel_" + op, f"面板「{op}」出错：{e!r}"[:200], 60)
+                return _err(f"出错了（{type(e).__name__}）（看日志：WebUI 左侧「数据与日志」→「日志」）")
         if op in BATCH_OPS:
             try:
                 return await self._batch(op, body)
             except Exception as e:  # noqa: BLE001 —— 读包 / 复制原图出错（盘满、没权限）：回一句人话，原因进日志
                 self.host.warn_once("panel_" + op, f"面板「{op}」出错：{e!r}"[:200], 60)
-                return _err(f"出错了（{type(e).__name__}），详情看日志")
+                return _err(f"出错了（{type(e).__name__}）（看日志：WebUI 左侧「数据与日志」→「日志」）")
         if op in BULK_OPS:
             try:
                 return await self._bulk(op, body)
             except Exception as e:  # noqa: BLE001
                 self.host.warn_once("panel_" + op, f"面板「{op}」出错：{e!r}"[:200], 60)
-                return _err(f"出错了（{type(e).__name__}），详情看日志")
+                return _err(f"出错了（{type(e).__name__}）（看日志：WebUI 左侧「数据与日志」→「日志」）")
         eid = str(body.get("id") or "")
         e = self.lib.get(eid)
         if not e:
@@ -531,10 +631,10 @@ class PanelMod:
         msg = ""
         if op == "ban":
             self.lib.ban(eid, True, "面板")
-            msg = "禁用了：以后不给模型看、不发"
+            msg = "禁用了：所有群都不发、不给模型看（只想让某个群不发：群主、群管理员在那个群发 /表情包 禁）"
         elif op == "unban":
             self.lib.ban(eid, False, "面板")
-            msg = "解禁了"
+            msg = "解禁了：所有群又能发了（群主在哪个群关过的，那个群照旧不发）"
         elif op == "redo":
             msg = await self.redo_op(eid)
         elif op == "local":
@@ -549,8 +649,69 @@ class PanelMod:
             ok, msg = await self.clear_manual_op(eid)
             if not ok:
                 return _err(msg)
+        elif op == "gunban":
+            ok, msg = self.gunban_op(eid, str(body.get("ref") or ""))
+            if not ok:
+                return _err(msg)
         self.host.save()
         return {"status": "ok", "data": await self._after(body, msg)}
+
+    def gunban_op(self, eid, ref):
+        """面板「这个群能发了」：撤掉群主 / 群管理员在那个群「/表情包 禁」的「本群不发」→ (成没成, 回执)。
+        ref 只认这一页发出去过的（masker.reveal）；面板按 AstrBot 管理员算，哪个群的都能撤。动态记录只写「面板」和群#编号"""
+        m = self.host.masker
+        gid = m.reveal(ref) if ref else None
+        e = self.lib.get(eid) or {}
+        keys = [k for k in self.lib.off_list(e) if gid and str(k).rsplit(":", 1)[-1] == str(gid)]
+        if not keys:
+            return False, "那个群已经能发了（或者页面过期了：刷新一下）"
+        show = m.gid(gid)
+        for k in keys:
+            self.lib.group_ban(eid, k, False, who="面板", where=show)
+        logger.info(f"{TAG} 面板撤了 #{e.get('no') or '-'} 在 {show} 的「本群不发」")
+        tail = "（它还被禁用着：所有群都不发，要发先解禁）" if e.get("ban") else ""
+        return True, f"#{e.get('no') or '-'} 在 {show} 又能发了{tail}"
+
+    # ───────── 面板改配置、「这一阵」（统一做法十一.3 / 十一.4）─────────
+    async def _ctl(self, op, body):
+        """set_conf / conf_ack / hold / unhold → 这一页的状态 + msg（能撤的带 undo）/ error"""
+        h = self.host
+        if op == "set_conf":  # 白名单 main.CONF_PANEL；fishkit ConfEdit：按 schema 校验、save_config（两版都不重载插件）
+            r = h.confedit().set(str(body.get("key") or ""), body.get("value"))
+            if not r.get("ok"):
+                return _err(r.get("msg") or "没改成")
+            return _ok(await self._after(body, r.get("msg") or "改好了。", undo=r.get("undo")))
+        if op == "conf_ack":
+            h.confedit().ack(body.get("key"))
+            h.state.mark()
+            return _ok(await self._after(body, "好，这一项不再提示。"))
+        if op == "unhold":
+            hid = str(body.get("id") or "")
+            if not hid.startswith(tuple(k + "|" for k in HOLD_KINDS)):
+                return _err(STALE)
+            r = h.holds.undo(hid)
+            return _ok(await self._after(body, r.get("msg") or "撤销了。"))
+        kind = str(body.get("kind") or "")
+        if kind not in HOLD_KINDS:
+            return _err("不认识的操作")
+        if not h.on():
+            return _err(f"「开启 鱼力max · 表情包懂你」关着：设了也不生效（先打开它：{h.where('plugin:basic.enabled')}）")
+        scope = str(body.get("scope") or "*")
+        if scope == "*":
+            gk, show = "*", "所有群"
+        elif scope == "p":
+            if kind == "nolearn":
+                return _err("私聊本来就不记表情包（只在群里记）：「先别学新的」选所有群或者某一个群")
+            gk, show = "p", "私聊"
+        else:
+            gid = h.seen.from_ref(scope)
+            if not gid:
+                return _err(STALE)
+            gk, show = h.hold_key(gid), h.masker.gid(gid)
+        r = h.holds.add(kind, gk, hours=body.get("hours"), until=body.get("until"), show=show)
+        if not r.get("ok"):
+            return _err(r.get("msg") or "没设上")
+        return _ok(await self._after(body, r["msg"] + HOLD_TAIL[kind], undo=r.get("undo")))
 
     async def _after(self, body, msg, **extra):
         """做完一个操作：这一页的状态（跟页面现在的筛选一样：state / page / q / src / sub / full / thumbs）+ 一句回执（+ 别的，比如导入的数）"""
@@ -625,7 +786,7 @@ class PanelMod:
         - 导入的 → 先从原包把原图补回来；补不回来 → 不动它（不调 lib.redo：导入的群里不会有人再发，旧词条清掉就回不来了）；
         - 群里学的 → 照旧排着（lib.redo 把旧词条存进 prev，下次有人发时存图再认；prune 不会把排着的扔掉）"""
         if self.lib.daily <= 0:
-            return LM.MANUAL_OFF
+            return self.host.learn.manual_off()
         e = self.lib.get(eid) or {}
         if not self.host.has_file(e) and not self.host.untrash(eid) and self.lib.is_imported(e):
             if not await self.host.intake.refill_one(eid):
@@ -704,7 +865,8 @@ class PanelMod:
                        + (f"；{same} 张本来就是{'禁用' if on else '没禁'}的" if same else "")
                        + (f"；{gone} 张库里已经没了" if gone else "")
                        + f"。确认码 {c}：{ttl} 秒内点「确认」才真改。")
-                return _ok({"msg": msg, "batch": {"op": op, "on": on, "n": len(change), "ids": change, "code": c, "ttl": ttl}})
+                return _ok({"msg": msg, "batch": {"op": op, "on": on, "n": len(change), "ids": change, "code": c, "ttl": ttl},
+                            "confirm": {"code": c, "title": msg, "sec": ttl, "ok": "确认"}})
             ok, why = self.codes.take("ban_many", key, code)
             if not ok:
                 return _err(why)
@@ -724,10 +886,10 @@ class PanelMod:
         if left <= 0:
             if L.breaker_until():
                 return _err(f"看图模型连续出错，先歇一会儿（到 {L.hm(L.breaker_until())}）：过了再点")
-            where = C.plugin_where("learn.daily", self._schema())
+            where = self.host.where("plugin:learn.daily")
             if self.lib.daily <= 0:
-                return _err(f"「每天最多认几张」填的 0：不调看图模型认图（要认先在 {where} 改）")
-            return _err(f"今天认图的名额用完了（每天 {self.lib.daily} 张，在 {where} 改）：明天再点")
+                return _err(f"「每天最多认几张（调看图模型的）」填的 0：不调看图模型认图（要认先调大：{where}；面板最上面「体检明细」里也能直接改）")
+            return _err(f"今天认图的名额用完了（每天 {self.lib.daily} 张；嫌少就调大：{where}）：明天再点")
         will = todo[:left]
         key = self._key(ids)
         if not code:
@@ -738,7 +900,8 @@ class PanelMod:
                    + "。走自动认那一路：扣「每天最多认几张」的名额，每小时的上限也照算；旧词条先留着，认成了才换，人改过的那几项不动。"
                    + f"确认码 {c}：{ttl} 秒内点「确认」才排。")
             return _ok({"msg": msg, "batch": {"op": op, "n": len(will), "total": len(todo), "left": left, "nofile": nofile,
-                                              "ids": will, "code": c, "ttl": ttl}})
+                                              "ids": will, "code": c, "ttl": ttl},
+                        "confirm": {"code": c, "title": msg, "sec": ttl, "ok": "确认"}})
         ok, why = self.codes.take("redo_weak", key, code)
         if not ok:
             return _err(why)
@@ -761,13 +924,21 @@ class PanelMod:
             got = await it.import_pack(str(body.get("pack") or ""), code, "面板")
             if not got["ok"]:
                 return {"status": "error", "message": got["msg"]}
-            return {"status": "ok", "data": await self._after(body, got["msg"], **{"import": got.get("import") or {}})}
+            imp = got.get("import") or {}
+            extra = {"import": imp}
+            if imp.get("code") and not code:  # 预览：面板外壳 P.act 认 confirm（问一句、确认了带上 code 再调一次）
+                extra["confirm"] = {"code": imp["code"], "title": got["msg"], "sec": int(imp.get("ttl") or 60), "ok": "确认导入"}
+            return {"status": "ok", "data": await self._after(body, got["msg"], **extra)}
         on = body.get("on")
         on = on is True or str(on).strip().lower() in ("1", "true", "on", "开")
         got = it.ban_source(str(body.get("src") or ""), on, str(body.get("pack") or ""), code, "面板")
         if not got["ok"]:
             return {"status": "error", "message": got["msg"]}
-        return {"status": "ok", "data": await self._after(body, got["msg"], batch=got.get("batch") or {})}
+        b = got.get("batch") or {}
+        extra = {"batch": b}
+        if b.get("code") and not code:
+            extra["confirm"] = {"code": b["code"], "title": got["msg"], "sec": int(b.get("ttl") or 60), "ok": "确认"}
+        return {"status": "ok", "data": await self._after(body, got["msg"], **extra)}
 
     def local_op(self, eid, on=None):
         """面板「只在原群发」（sticker-06）：on 是 true / false（不给 = 反过来）→ 回执。只改这一张的 e["local"]，不碰别的；
@@ -809,20 +980,28 @@ class PanelMod:
         return out, f"导出了 {got['n']} 张（一张一个分类）{warn}"
 
     @staticmethod
+    def _mtime(p):
+        """文件的修改时间；已经没了（另一个导出同时在清 exports/）→ 0。以前先 exists() 再 stat()：两步中间被删掉会抛 FileNotFoundError"""
+        try:
+            return p.stat().st_mtime
+        except OSError:
+            return 0
+
+    @staticmethod
     def _prune_exports(d, keep_path=None):
         """（在线程里跑）exports/ 里只留最近 EXPORT_KEEP 份：多的删掉 EXPORT_OLD_SEC 秒以前的（刚导出的那份可能还在下载）；
-        以前固定名字的那份、没删掉的临时文件也一样清"""
+        以前固定名字的那份、没删掉的临时文件也一样清。两个导出同时清理也不报错（文件被对方先删了就跳过）"""
         try:
             files = [p for p in d.glob(EXPORT_NAME + "*") if p.is_file()]
         except OSError:
             return
-        files.sort(key=lambda p: p.stat().st_mtime if p.exists() else 0, reverse=True)
+        files.sort(key=PanelMod._mtime, reverse=True)
         now = time.time()
         for p in files[EXPORT_KEEP:]:
             try:
                 if p != keep_path and now - p.stat().st_mtime > EXPORT_OLD_SEC:
                     p.unlink()
-            except OSError:
+            except OSError:  # 已经被另一个导出删了 / 删不掉：跳过
                 pass
 
     async def web_export(self):
@@ -867,10 +1046,13 @@ class PanelMod:
         local = event is not None and (fk.group_id_of(event) or not fk.is_astrbot_admin(event, self.host.context))
         top_head = ("本群最近 24 小时发得最多：" if fk.group_id_of(event) else "这个私聊最近 24 小时发得最多：") if local else "发得最多："
         until = L.breaker_until()
+        ht = self.host.holds_text(event)  # 十一.6：看状态的指令第一行下面写现在的临时设置（群里只说「所有群」和本群的）
         lines = [
-            f"（系统提示）鱼力max · 表情包懂你 v{self.host.version}" + ("" if self.host.on() else "（总开关关着：不收、不给、不发）")
+            f"（系统提示）鱼力max · 表情包懂你 v{self.host.version}"
+            + ("" if self.host.on() else f"（「开启」关着：不收、不给、不发；打开：{self.host.where('plugin:basic.enabled')}）")
             + (f" · {doctor}" if doctor else ""),
-            f"库里能发的 {c['ok']} 张 · 等着认 {c['wait']} · 把握不够 {c['weak']} · 禁用 {c['ban']} · 不收 {c['reject']} · 一共跟踪 {c['total']} 张"
+        ] + ([ht] if ht else []) + [
+            f"库里能发的 {c['ok']} 张 · 排队认 {c['wait']} · 把握不够 {c['weak']} · 禁用 {c['ban']} · 不收 {c['reject']} · 一共跟踪 {c['total']} 张"
             + (f" · 待审 {c['pending']} 张（/表情包 待审）" if c.get("pending") else ""),
             f"今天：真人发表情包 {t['seen']} 次 · 认了 {t['learned']} 张（今天还能认 {L.left()} 张）· 不收 {t['rejected']} 张 · "
             f"给过候选 {t['offered']} 轮 · 机器人发了 {t['sent']} 张"

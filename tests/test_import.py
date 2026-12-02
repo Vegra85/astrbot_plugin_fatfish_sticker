@@ -393,7 +393,7 @@ async def part_take(tmp):
     pl.config["basic"] = {"groups": [G2]}
     check("不在「只在这些群里开」" in await pl.intake.take(reply_event("admin", mid=780)), "群不在总开关的名单里：不收")
     pl.config["basic"] = {"enabled": False}
-    check("总开关关着" in await pl.intake.take(reply_event("admin", mid=781)), "总开关关着：不收")
+    check("「开启 鱼力max · 表情包懂你」关着" in await pl.intake.take(reply_event("admin", mid=781)), "「开启」关着：不收（写配置页上真有的项名）")
     pl.config["basic"] = {}
     st = pl.panel.snapshot()
     check(st["counts"]["src"]["take"] == 3 and not fk.find_raw_ids("\n".join(strings(st["counts"]))), "面板：管理员收的有几张（只有数）", st["counts"]["src"])

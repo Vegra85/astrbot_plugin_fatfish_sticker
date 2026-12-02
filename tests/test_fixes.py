@@ -199,7 +199,8 @@ async def part_stream430(tmp):
     check(any("没调用这个包装" in t for _l, t in stub.LOGGER.lines), "日志说一次", stub.LOGGER.text()[-300:])
     rep = C.run_all({"caps": pl.doctor.caps(), "conf": {}, "profiles": [("默认", {"provider_settings": {"streaming_response": True}})]})
     st_items = {x["id"]: x["status"] for x in rep["items"]}
-    check(st_items.get("cap.stream_wrap") == "warn" and st_items.get("astr.streaming") == "error", "体检：「send_streaming 包不上」+ 开着流式那一项标红", st_items)
+    check(st_items.get("cap.stream_wrap") == "info" and st_items.get("astr.streaming") == "error",
+          "体检：「send_streaming 包不上」是这一版 AstrBot 的事（提示，v0.3.0 十.1）+ 开着流式那一项要处理（红）", st_items)
     ev5 = sev(G2, U4)
     await pl.on_waiting_stream(ev5)
     r5 = stub.ProviderRequest(SAY)
@@ -343,8 +344,8 @@ async def part_builtin(tmp):
     nreq = stub.ProviderRequest(SAY)  # 没带对话：不像内置星
     check(serve.builtin_request(ev, nreq, ctx) == "", "没带对话的请求：不当成内置星的")
     tip = C.chk_active_reply({"profiles": [("默认", {"provider_ltm_settings": {"active_reply": {"enable": True}}})], "conf": {}})
-    check(tip and tip[0]["tip"] and "照常给候选" in tip[0]["now"] and "provider_ltm_settings.active_reply.enable" in tip[0]["where"],
-          "体检：「主动回复」开着写一条提示（插话的那几轮按群友算）", tip)
+    check(tip and tip[0]["status"] == "info" and "照常挑图" in tip[0]["now"] and "provider_ltm_settings.active_reply.enable" in tip[0]["where"],
+          "体检：「主动回复」开着写一条提示（info：插话的那几轮按群友算）", tip)
     await pl.terminate()
 
 

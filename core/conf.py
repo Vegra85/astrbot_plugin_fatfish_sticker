@@ -2,16 +2,21 @@
 """配置分组的读法（照活人感的写）：_conf_schema.json 按「总开关 / 收 / 认 / 发」分了组，每组包一层当扁平字典读。
 用户手改配置文件改坏了（类型不对、少了一组）也不会报错，一律退回默认值。
 
-配置分层（统一做法二）：新手默认只看得到 CONF_TIERS 里标 basic 的几项，其余收在「显示高级项」（show_advanced）后面 ——
-藏起来的照样生效。这张表是数据：tests/test_config.py 拿它跟 _conf_schema.json 两头对（以后每加一个键都要在这里登记，
-不然单测红）；以后体检的「哪里不对」指到高级项时，也按它写「先打开「显示高级项」」。"""
+配置分层（统一做法二；v0.3.0 照十.3）：新手默认只看得到 CONF_TIERS 里标 basic 的几项，其余收起来 —— 藏起来的照样生效：
+  - 「总开关」「学表情包」「发表情包」三组里的高级项挂在组里的「显示高级项」（show_advanced）后面（「开启」总开关也收进去了）；
+  - 「记哪些表情包」整组都是高级项：挂在最外层的「还要调别的」（show_section）下拉框上，选了「记哪些表情包」才摊开；
+  - 最外层老的「显示全部分组」（show_advanced）留着、invisible（老配置键只能藏不能删）。
+这张表是数据：tests/test_config.py 拿它跟 _conf_schema.json 两头对（以后每加一个键都要在这里登记，不然单测红）；
+体检、常见问题指到高级项时也按它写「（先打开这一组的「显示高级项」）」（core/checkup.plugin_where）。"""
 
 BASIC, ADVANCED, SWITCH = "basic", "advanced", "switch"
 # 键（组.键；最外层的直接写键）→ basic 新手默认看得到 / advanced 收在「显示高级项」后面 / switch 就是那个开关
 CONF_TIERS = {
-    "basic.enabled": BASIC,
     "basic.groups": BASIC,
-    "show_advanced": SWITCH,  # 最外层：显示全部分组（collect 整组）
+    "basic.show_advanced": SWITCH,  # v0.3.0（十.3）：总开关组里的「显示高级项」（「开启」收进来了）
+    "basic.enabled": ADVANCED,  # v0.3.0（十.3）：「开启」总开关收进高级项（插件页本来就有启用 / 停用）
+    "show_advanced": SWITCH,  # 最外层：老的「显示全部分组」，v0.3.0 起 invisible（键留着）
+    "show_section": SWITCH,  # v0.3.0（十.3）：最外层「还要调别的」下拉框（选「记哪些表情包」才摊开 collect 整组）
     "collect.groups": ADVANCED,  # 批次 7（sticker-C7）：只在这些群里收（空 = 跟 basic.groups 一样；两边都填取交集）
     "collect.min_people": ADVANCED,
     "collect.min_people_mface": ADVANCED,  # 批次 7（sticker-03）：商城表情几个人用过就认（0 = 跟 min_people 一样）
